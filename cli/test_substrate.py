@@ -979,7 +979,8 @@ class DeriverTest(DbHelpers, unittest.TestCase):
         self.frozen_session("sess-gone", "/nowhere/sess-gone.jsonl")
         self.run_pipeline()
         import serve
-        conn = sqlite3.connect(self.db)
+        conn = sqlite3.connect(self.db)  # writable: the test flips provenance
+        conn.create_function("project_of", 1, serve.how.parent_project)  # as open_db does
         try:
             pages = lambda: [serve.render(v, conn, "p=proj-a", self.base / "repos")  # noqa: E731
                              for v in ("where", "what", "how")]

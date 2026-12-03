@@ -319,6 +319,43 @@ class QuietHowTest(unittest.TestCase):
         self.assertIn('<div class="o-stage-panel status none"><h2>', body)
 
 
+class WorktreeFoldTest(unittest.TestCase):
+    """A worktree session (stored `<project>--claude-worktrees-<name>`) is
+    its parent's on the what- and where-views: renaming a session into a
+    worktree of its own project changes no page blob."""
+
+    def test_parent_project(self):
+        f = serve.how.parent_project
+        self.assertEqual(f("big--claude-worktrees-feat-1a2b"), "big")
+        self.assertEqual(f("big"), "big")
+        self.assertIsNone(f(None))
+        # a scratchpad under a worktree lives outside the workspace: untouched
+        tmp = "-private-tmp-claude-501--Users-x-big--claude-worktrees-feat-scratchpad"
+        self.assertEqual(f(tmp), tmp)
+
+    def test_views_read_a_worktree_session_as_its_parent(self):
+        with tempfile.TemporaryDirectory() as d:
+            db = Path(d) / "hindsight.db"
+            fixture_db(db)
+
+            def blobs():
+                conn = serve.open_db(db)
+                try:
+                    return (serve.header_data(conn), serve.what_data(conn),
+                            serve.where_data(conn))
+                finally:
+                    conn.close()
+            before = blobs()
+            conn = sqlite3.connect(db)
+            n = conn.execute("UPDATE sessions SET project = 'big--claude-worktrees-feat'"
+                             " WHERE id = (SELECT MIN(id) FROM sessions WHERE project = 'big')"
+                             ).rowcount
+            conn.commit()
+            conn.close()
+            self.assertEqual(n, 1)
+            self.assertEqual(blobs(), before)
+
+
 class TokenSourceTest(unittest.TestCase):
     """#90 (ADR-0033 §4, §7): a session OTel saw takes its tokens from
     OTel api_request alone; one it never saw from its usage rows, labelled

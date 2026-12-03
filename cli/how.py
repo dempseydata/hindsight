@@ -258,12 +258,22 @@ def stage_for(stages, kind, name):
 # "<project>--claude-worktrees-<name>"; the stored name stays as synced
 # (ADR-0018 would re-key it back), so the fold is here, at read time.
 IN_PROJECT = "(s.project = ? OR s.project GLOB ?)"
+WORKTREE_SEP = "--claude-worktrees-"
+
+
+def parent_project(name):
+    """A worktree's stored name -> its project; any other name unchanged.
+    A name outside the workspace (leading '-', e.g. a scratchpad under a
+    worktree) is not a worktree of a project and is left alone. serve.py
+    registers this as SQL `project_of` for the what- and where-views."""
+    head, sep, _ = (name or "").partition(WORKTREE_SEP)
+    return head if sep and head and not head.startswith("-") else name
 WORKTREE_DIR = re.compile(r"^\.claude/worktrees/[^/]+/")
 
 
 def project_args(project):
     """Bind values for one IN_PROJECT."""
-    return project, project + "--claude-worktrees-*"
+    return project, project + WORKTREE_SEP + "*"
 
 
 def _events(conn, project, roots):

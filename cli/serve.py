@@ -832,13 +832,15 @@ def render(view, conn, query="", projects_dir=DEFAULT_PROJECTS_DIR):
                        f' aria-pressed="false">show hidden ({len(hidden)})</button>'
                        if hidden else "")
         glyph, title = VISUAL[view]
+        # what.js fills it: trivial sessions left out under the current filter
+        trivial_note = '<span id="trivial"></span>' if view == "what" else ""
         # where's coverage line stays visible after the chips (ADR-0030 §4)
         wcov = '<p class="note" id="wcov"></p>' if view == "where" else ""
         blob = what_data(conn) if view == "what" else where_data(conn)
         body = (f'<div id="chips">{chips}</div>'
                 f'<p class="note">{data["tail"]} projects have no chip (scratch dirs, probes,'
                 f" low volume) — their data is still counted; chips filter, never switch."
-                f"{hidden_note}</p>{wcov}"
+                f"{hidden_note}{trivial_note}</p>{wcov}"
                 f'<div class="o-card"><div class="o-card-head"><div>'
                 f'<h2 class="o-card-title">{_icon(glyph)}{title}</h2>'
                 '<p class="o-card-sub">click a day to filter to it, more days to add them,'

@@ -1308,8 +1308,11 @@ def check_drift(conn, at, notify=False):
 
 # The cross-check (ADR-0033 §5, frozen there): OTel requests that never reach
 # the transcript. A new side source trips the check; add it here, in code.
+# side_question / app_side_question: the CLI's and the desktop app's side
+# questions, never in a transcript (first seen 2026-11-19 / 2026-12-02)
 SIDE_REQUESTS = ("prompt_suggestion", "generate_session_title", "web_search_tool",
-                 "web_fetch_apply", "away_summary", "agent_summary")
+                 "web_fetch_apply", "away_summary", "agent_summary",
+                 "side_question", "app_side_question")
 CROSS_CHECK_FLOOR = 50   # shared requests a day needs before it is compared
 CROSS_CHECK_GAP = 0.05   # absolute gap, against OTel, that trips condition 4
 CROSS_CHECK = 4

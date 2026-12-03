@@ -21,7 +21,7 @@ Measured on the local store on 2026-11-15, over sessions both sources saw:
 4. **Token fallback, chosen per session and labelled.** A session's tokens come from OTel if OTel saw that session. Otherwise they come from its transcript-derived or `v1` usage, labelled with that source and with the transcript's output undercount stated. Sources are never mixed within one session.
 5. **Cross-check: a fourth breakage condition, at tier *problem*.** The threshold is frozen as of this ADR.
    - **Compared:** for each completed local day, OTel input-side tokens against transcript input-side tokens, over sessions both sources saw.
-   - **Excluded from the OTel side:** requests whose `query_source` is on the side-request denylist (`prompt_suggestion`, `generate_session_title`, `web_search_tool`, `web_fetch_apply`, `away_summary`, `agent_summary`).
+   - **Excluded from the OTel side:** requests whose `query_source` is on the side-request denylist (`prompt_suggestion`, `generate_session_title`, `web_search_tool`, `web_fetch_apply`, `away_summary`, `agent_summary`; `side_question` and `app_side_question` added 2026-12-03, after `side_question` tripped 2026-12-01 at −8.1%).
    - **Volume floor:** a day with fewer than 50 shared requests is skipped.
    - **Trip:** an absolute gap above **5%** writes one breakage row for that day.
    - **When it runs:** after derivation has caught up, and never on the current day.

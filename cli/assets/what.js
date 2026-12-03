@@ -7,6 +7,10 @@ const inline = s => esc(s).replace(/\*\*(.+?)\*\*/g, "<b>$1</b>")
 const secN = (r, name) => (r.sections || []).find(s => s.name === name)?.n ?? 0;
 // a continuation row (#9) is a thin pointer: the entry lives on the session's first row
 const full = Object.fromEntries(WHAT.filter(r => !r.cont).map(r => [r.id, r]));
+// trivial (what-pass SKIP) sessions stay out of the ledger, heat and cards;
+// the chip note counts the ones the current filter leaves out
+const trivial = r => (full[r.id] ?? r).skip;
+const ROWS = WHAT.filter(r => !trivial(r));
 // vocabulary at render (ADR-0028): the stored headers stay Did / Decided
 const SECTION_LABEL = { Did: "Actions", Decided: "Decisions" };
 const counts = r => ({ actions: secN(r, "Did"), decisions: secN(r, "Decided"), adrs: r.adr || 0 });
@@ -28,8 +32,6 @@ function rowHtml(r, open) {
     return srow('<span class="o-badge o-ok">empty</span>', "empty session \u2014 nothing to analyze");
   if (r.pend)
     return srow('<span class="o-badge o-caution">pending</span>', "synced, not yet analyzed \u2014 run an analysis");
-  if (r.skip)
-    return srow('<span class="o-badge o-ok">trivial</span>', "trivial session \u2014 skipped");
   const attrs = `data-id="${r.id}" data-day="${r.d}"`;
   const op = open.has(r.id + "@" + r.d) ? " open" : "";
   if (r.title == null)
@@ -58,7 +60,7 @@ let heatKey = "sessions";
 const FIRST = WHAT.reduce((m, r) => r.d && r.d < m ? r.d : m, DATA.range[0]);
 function dayCounts() {
   const by = {};
-  for (const r of WHAT) {
+  for (const r of ROWS) {
     if (!r.d || !hs.inProj(r.p)) continue;
     const c = by[r.d] ??= { ids: new Set(), live: new Set(), actions: 0, decisions: 0, adrs: 0 };
     c.ids.add(r.id);
@@ -93,7 +95,7 @@ function renderHeat() {
 }
 // the rows in view under a window test; undated rows can't be windowed —
 // always shown, never silently dropped
-const inView = win => WHAT.filter(r => hs.inProj(r.p) && (!r.d || win(r.d)));
+const inView = (win, rows = ROWS) => rows.filter(r => hs.inProj(r.p) && (!r.d || win(r.d)));
 // a session in view on several days counts once, with its whole entry
 function totals(rows) {
   const sess = [...new Map(rows.map(r => [r.id, r])).values()];
@@ -107,10 +109,10 @@ function totals(rows) {
 function cardsHtml(vis) {
   const [tot, sess] = totals(vis), pw = hs.priorWin(FIRST);
   // undated rows can't be windowed: in view always, in the prior window never (ADR-0030 §8)
-  const prev = pw && totals(WHAT.filter(r => r.d && hs.inProj(r.p) && pw(r.d)))[0];
+  const prev = pw && totals(ROWS.filter(r => r.d && hs.inProj(r.p) && pw(r.d)))[0];
   const n = f => sess.filter(f).length;
-  const q = [["trivial", n(r => r.skip)], ["awaiting analysis", n(r => r.pend)],
-             ["unrecoverable", n(r => r.lost)]].filter(([l, v]) => v || l === "trivial");
+  const q = [["awaiting analysis", n(r => r.pend)],
+             ["unrecoverable", n(r => r.lost)]].filter(([, v]) => v);
   const by = dayCounts(), days = hs.selDays(FIRST);
   return KEYS.map(([k, l]) => hs.statCard({ k, label: l, pressed: k === heatKey,
     value: tot[k], prev: prev?.[k], dim: k === "sessions" && q.map(([w, v]) => `${v} ${w}`).join(" \u00b7 "),
@@ -139,6 +141,9 @@ function renderWhat() {
   document.getElementById("ledger").innerHTML =
     out || '<p class="note">no sessions in this window</p>';
   document.getElementById("wtiles").innerHTML = cardsHtml(vis);
+  const nt = new Set(inView(hs.inWin, WHAT.filter(trivial)).map(r => r.id)).size;
+  document.getElementById("trivial").textContent =
+    ` · ${nt} trivial session${nt === 1 ? "" : "s"} excluded`;
   fillIcons(document.getElementById("wtiles"));
   // session anchor (ADR-0023): /what#<sid> opens and scrolls to the first
   // row carrying the id, never touches filter state; a row outside the

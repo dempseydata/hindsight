@@ -1222,7 +1222,7 @@ class ServerTest(unittest.TestCase):
         # the analysis cards gap a day whose sessions are all pending
         self.assertIn("if (!r.pend) c.live.add(r.id);", what)
         # §8: undated rows can't be windowed — never counted in the prior window
-        self.assertIn("totals(WHAT.filter(r => r.d && hs.inProj(r.p) && pw(r.d)))[0]", what)
+        self.assertIn("totals(ROWS.filter(r => r.d && hs.inProj(r.p) && pw(r.d)))[0]", what)
         _, where = self.get("/where")
         self.assertIn("(d ? win(d) : undated)", where)
         self.assertIn("t = sum(hs.inWin, true), prev = pw && sum(pw)", where)
@@ -1302,12 +1302,12 @@ class ServerTest(unittest.TestCase):
     def test_what_status_marks_are_filled_badges(self):
         """#54 (ADR-0029 §2, §8; #48): each session status is a filled badge
         carrying its word before the row text — pending on caution, lost and
-        refused on problem; empty, trivial, the project, the continuation and
+        refused on problem; empty, the project, the continuation and
         subagent notes and the ADR count on ok — the neutral grey read too
         dark behind its text, so no record chip carries it."""
         _, what = self.get("/what")
         for role, word in (("caution", "pending"), ("problem", "lost"), ("problem", "refused"),
-                           ("ok", "empty"), ("ok", "trivial")):
+                           ("ok", "empty")):
             self.assertIn(f'<span class="o-badge o-{role}">{word}</span>', what)
         for mark in ('<span class="o-badge o-ok" title="${esc(r.p)}">${esc(r.p)}</span>',
                      '<span class="o-badge o-ok">${r.cont}</span>',
@@ -1317,6 +1317,19 @@ class ServerTest(unittest.TestCase):
         for old in ('class="pchip"', 'class="cont"', 'class="adr"'):
             self.assertNotIn(old, what)
         self.assertNotIn('o-badge o-neutral', what)
+
+    def test_what_leaves_trivial_sessions_out_and_says_how_many(self):
+        """Trivial (what-pass SKIP) sessions are left out of what's ledger,
+        heat and cards; the chip note, after the hidden mention, counts the
+        ones the current filter leaves out. Where still counts their tokens."""
+        _, what = self.get("/what")
+        _, where = self.get("/where")
+        note = what[what.index('projects have no chip'):]
+        self.assertLess(note.index('<span id="trivial"></span>'), note.index("</p>"))
+        self.assertNotIn('id="trivial"', where)
+        self.assertIn("const ROWS = WHAT.filter(r => !trivial(r));", what)
+        self.assertIn("trivial session${nt === 1 ? \"\" : \"s\"} excluded", what)
+        self.assertNotIn('o-ok">trivial</span>', what)   # no trivial row is drawn
 
     def test_help_popover_on_what_not_on_how(self):
         """#54 (ADR-0029 §2, ADR-0030 §4, §5): what's `?` sits in the

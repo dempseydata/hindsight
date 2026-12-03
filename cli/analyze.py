@@ -1665,9 +1665,12 @@ MODEL_FLAGS = ["--tools", "", "--strict-mcp-config", "--settings", '{"disableAll
 # The CLI's own usage-stop lines (read from claude 2.1.329's strings): its composed
 # "You've hit your ... limit" family, the server's billing message, or a bare 429
 # under "API Error". A bare "limit" also matched context, size and nesting limits.
+# An expired login fails every call alike, so it pauses too ("Failed to
+# authenticate", printed to stdout with stderr empty).
 LIMIT_RE = re.compile(r"you.ve (?:hit|reached) your|usage limit reached|spend limit reached"
                       r"|out of (?:extra )?usage|credit balance (?:is )?too low"
-                      r"|api error: 429|rate_limit_error|billing_error", re.I)
+                      r"|api error: 429|rate_limit_error|billing_error"
+                      r"|failed to authenticate", re.I)
 
 
 def default_model_runner(prompt, model=MODEL):  # model: eval/run_v2.py's comparison override
@@ -1691,9 +1694,9 @@ def default_model_runner(prompt, model=MODEL):  # model: eval/run_v2.py's compar
         # Either stream: -p prints the composed limit line as its result.
         said = f"{r.stderr or ''}\n{r.stdout or ''}".strip()
         if LIMIT_RE.search(said):
+            print(f"model calls paused this run: {said[:200]}", file=sys.stderr)
             raise LimitExhausted(said)
-        print(f"model call exited {r.returncode}: {(r.stderr or '').strip()[:200]}",
-              file=sys.stderr)
+        print(f"model call exited {r.returncode}: {said[:200]}", file=sys.stderr)
         return None
     return r.stdout
 

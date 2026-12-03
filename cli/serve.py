@@ -566,12 +566,17 @@ def _ms(v):
 
 
 def declaring_projects(conn, projects_dir):
-    """Selector entries: projects in the DB whose resolved declaration is
-    not absent (#64 addendum, ADR-0032 — `none` = no view), busiest first."""
+    """Selector entries: projects in the DB that are a folder under
+    projects_dir today and whose resolved declaration is not absent (#64
+    addendum, ADR-0032 — `none` = no view), busiest first. The house-master
+    fallback declares for any name, so the folder check is what keeps out
+    deleted projects, temp dirs, worktrees (folded into their parent by
+    how.py) and paths outside the workspace."""
+    root = Path(projects_dir)
     return [p for (p,) in conn.execute(
         "SELECT project FROM sessions WHERE project IS NOT NULL"
         " GROUP BY project ORDER BY COUNT(*) DESC, project")
-        if how.resolve_declaration(Path(projects_dir) / p)[0] != "absent"]
+        if (root / p).is_dir() and how.resolve_declaration(root / p)[0] != "absent"]
 
 
 def _hue(d, stage):
@@ -738,7 +743,7 @@ def how_html(conn, project, projects_dir):
     formerly = (f'<p class="note">formerly {html.escape(", ".join(d["former"]))}</p>'
                 if d["former"] else "")
     return (f'<div id="hsel">{sel}</div>{unknown}{formerly}<p class="note">the choice switches the view'
-            f" — declaring projects only; a project without a declaration has no how-view</p>"
+            f" — workspace folders that declare a process; worktree sessions count toward their project</p>"
             f'<section id="how"><aside>{_aside(d)}</aside><div>{body}</div></section>')
 
 VIEWS = ("what", "where", "how")

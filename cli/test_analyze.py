@@ -2275,7 +2275,8 @@ class CrossCheckTest(DbHelpers, unittest.TestCase):
         self.session({"2026-08-01": 30})  # 100 a request: matches OTel exactly
         self.otel("2026-08-01", 50)
         for source in ("prompt_suggestion", "generate_session_title", "web_search_tool",
-                       "web_fetch_apply", "away_summary", "agent_summary"):
+                       "web_fetch_apply", "away_summary", "agent_summary",
+                       "side_question", "app_side_question"):
             self.otel("2026-08-01", 5, per=1000, query_source=source)
         self.run_pipeline()
         self.assertEqual(self.cross_rows(), [])

@@ -96,7 +96,10 @@ def open_db(db_path):
     # The file is WAL (issue #12), so a read never waits on a writer; the
     # timeout covers the brief checkpoint lock and a db no writer has
     # switched yet, where it means "wait for the write" instead of a 500.
-    return sqlite3.connect(f"file:{quote(str(db_path))}?mode=ro", uri=True, timeout=30)
+    conn = sqlite3.connect(f"file:{quote(str(db_path))}?mode=ro", uri=True, timeout=30)
+    # what and where read a worktree session as its parent project's
+    conn.create_function("project_of", 1, how.parent_project, deterministic=True)
+    return conn
 
 
 def tok_sql(conn):
@@ -192,17 +195,17 @@ def header_data(conn):
     tok = tok_sql(conn)
     days = [{"d": d, "p": p, "t": [i, o, cc, cr]} for d, p, i, o, cc, cr in
             conn.execute(f"""{tok}
-        SELECT {day_sql("u.at")}, s.project,
+        SELECT {day_sql("u.at")}, project_of(s.project),
                SUM(u.input_tokens), SUM(u.output_tokens),
                SUM(u.cache_creation_input_tokens), SUM(u.cache_read_input_tokens)
         FROM tok u JOIN sessions s ON s.id = u.session_id
         WHERE u.at IS NOT NULL GROUP BY 1, 2""")]
     projects = list(conn.execute(f"""{tok}
-        SELECT s.project, COUNT(DISTINCT s.id),
+        SELECT project_of(s.project), COUNT(DISTINCT s.id),
                SUM(u.input_tokens + u.output_tokens
                    + u.cache_creation_input_tokens + u.cache_read_input_tokens)
         FROM sessions s LEFT JOIN tok u ON u.session_id = s.id
-        GROUP BY s.project"""))
+        GROUP BY project_of(s.project)"""))
     chips, tail = chip_rows(projects)
     # Hiding is chips-only: `tail`, the chart, the ledger, the league and the
     # totals never see it — a hidden project's data behaves like a chipless
@@ -301,7 +304,7 @@ def what_data(conn):
     subs = subagent_counts(conn)
     rows = []
     for sid, project, date, skip, md, adr, pend, status in conn.execute(f"""
-            SELECT s.id, s.project, {session_day('s')}, a.skip, a.markdown, a.adr_count,
+            SELECT s.id, project_of(s.project), {session_day('s')}, a.skip, a.markdown, a.adr_count,
                    a.session_id IS NULL, s.status
             FROM sessions s LEFT JOIN audit a ON a.session_id = s.id
             ORDER BY 3 DESC, s.rowid DESC"""):
@@ -350,7 +353,7 @@ def where_data(conn):
     """
     tools = []
     for d, p, ty, c, mt, n, e, nu, durs in conn.execute(f"""
-            SELECT {day_sql("t.at")}, s.project,
+            SELECT {day_sql("t.at")}, project_of(s.project),
                    COALESCE(t.consumer_type, ''), COALESCE(t.consumer, ''),
                    COALESCE(t.mcp_tool, ''), COUNT(*),
                    COALESCE(SUM(t.is_error), 0), SUM(t.is_error IS NULL),
@@ -370,7 +373,7 @@ def where_data(conn):
     lens = [{"ty": ty, "c": c, "d": d, "p": p, "t": [i, o, cc, cr]}
             for ty, c, d, p, i, o, cc, cr in conn.execute(f"""
             SELECT g.consumer_type, g.consumer, {day_sql("u.at")},
-                   s.project, SUM(u.input_tokens), SUM(u.output_tokens),
+                   project_of(s.project), SUM(u.input_tokens), SUM(u.output_tokens),
                    SUM(u.cache_creation_input_tokens),
                    SUM(u.cache_read_input_tokens)
             FROM (SELECT DISTINCT consumer_type, consumer, message_id
@@ -389,7 +392,7 @@ def where_data(conn):
     tok = tok_sql(conn)
     sess, sidx, srcs = [], {}, Counter()
     for sid, p, d, src, i, o, cc, cr in conn.execute(f"""{tok}
-            SELECT u.session_id, s.project, MIN({day_sql("u.at")}), MIN(u.src),
+            SELECT u.session_id, project_of(s.project), MIN({day_sql("u.at")}), MIN(u.src),
                    SUM(u.input_tokens), SUM(u.output_tokens),
                    SUM(u.cache_creation_input_tokens),
                    SUM(u.cache_read_input_tokens)
@@ -403,7 +406,7 @@ def where_data(conn):
     # day rows the tiles sum, so the tile's share is a true ratio in any window
     subd = [{"d": d, "p": p, "t": [i, o, cc, cr]}
             for d, p, i, o, cc, cr in conn.execute(f"""{tok}
-            SELECT {day_sql("u.at")}, s.project,
+            SELECT {day_sql("u.at")}, project_of(s.project),
                    SUM(u.input_tokens), SUM(u.output_tokens),
                    SUM(u.cache_creation_input_tokens),
                    SUM(u.cache_read_input_tokens)
@@ -420,7 +423,7 @@ def where_data(conn):
     models = [{"d": d, "p": p, "m": m.replace("claude-", ""), "n": n,
                "t": [i, o, cc, cr]}
               for d, p, m, n, i, o, cc, cr in conn.execute(f"""{tok}
-            SELECT {day_sql("u.at")}, s.project, u.model, COUNT(*),
+            SELECT {day_sql("u.at")}, project_of(s.project), u.model, COUNT(*),
                    SUM(u.input_tokens), SUM(u.output_tokens),
                    SUM(u.cache_creation_input_tokens),
                    SUM(u.cache_read_input_tokens)
@@ -433,7 +436,7 @@ def where_data(conn):
     has_otel = conn.execute("SELECT 1 FROM sqlite_master"
                             " WHERE name = 'otel_events'").fetchone()
 
-    proj = dict(conn.execute("SELECT id, project FROM sessions"))
+    proj = dict(conn.execute("SELECT id, project_of(project) FROM sessions"))
     lat = {}
     for ts, attrs in conn.execute("""
             SELECT timestamp, attributes FROM otel_events
@@ -455,7 +458,7 @@ def where_data(conn):
     # latency rows above — never dropped.
     retries, mcp_conn = [], []
     for name, ts, sid, p, attrs in conn.execute("""
-            SELECT o.event_name, o.timestamp, o.session_id, s.project,
+            SELECT o.event_name, o.timestamp, o.session_id, project_of(s.project),
                    o.attributes
             FROM otel_events o LEFT JOIN sessions s ON s.id = o.session_id
             WHERE o.event_name IN ('api_error', 'api_retries_exhausted',
@@ -490,7 +493,7 @@ def where_data(conn):
                 "FROM sunk_cost")]
     med = {}
     for p, v in conn.execute(f"""{tok}
-            SELECT s.project, f.v FROM sessions s JOIN (
+            SELECT project_of(s.project), f.v FROM sessions s JOIN (
               SELECT session_id, input_tokens + cache_read_input_tokens
                      + cache_creation_input_tokens v,
                      ROW_NUMBER() OVER (PARTITION BY session_id
@@ -516,7 +519,7 @@ def where_data(conn):
     # A NULL text ships with neither line nor text — counted, not captured.
     errs = []
     for d, p, ty, c, mt, sid, text in conn.execute(f"""
-            SELECT {day_sql("t.at")}, s.project,
+            SELECT {day_sql("t.at")}, project_of(s.project),
                    COALESCE(t.consumer_type, ''), COALESCE(t.consumer, ''),
                    t.mcp_tool, t.session_id, t.error_text
             FROM tool_events t JOIN sessions s ON s.id = t.session_id
@@ -566,12 +569,17 @@ def _ms(v):
 
 
 def declaring_projects(conn, projects_dir):
-    """Selector entries: projects in the DB whose resolved declaration is
-    not absent (#64 addendum, ADR-0032 — `none` = no view), busiest first."""
+    """Selector entries: projects in the DB that are a folder under
+    projects_dir today and whose resolved declaration is not absent (#64
+    addendum, ADR-0032 — `none` = no view), busiest first. The house-master
+    fallback declares for any name, so the folder check is what keeps out
+    deleted projects, temp dirs, worktrees (folded into their parent by
+    how.py) and paths outside the workspace."""
+    root = Path(projects_dir)
     return [p for (p,) in conn.execute(
         "SELECT project FROM sessions WHERE project IS NOT NULL"
         " GROUP BY project ORDER BY COUNT(*) DESC, project")
-        if how.resolve_declaration(Path(projects_dir) / p)[0] != "absent"]
+        if (root / p).is_dir() and how.resolve_declaration(root / p)[0] != "absent"]
 
 
 def _hue(d, stage):
@@ -738,7 +746,7 @@ def how_html(conn, project, projects_dir):
     formerly = (f'<p class="note">formerly {html.escape(", ".join(d["former"]))}</p>'
                 if d["former"] else "")
     return (f'<div id="hsel">{sel}</div>{unknown}{formerly}<p class="note">the choice switches the view'
-            f" — declaring projects only; a project without a declaration has no how-view</p>"
+            f" — workspace folders that declare a process; worktree sessions count toward their project</p>"
             f'<section id="how"><aside>{_aside(d)}</aside><div>{body}</div></section>')
 
 VIEWS = ("what", "where", "how")

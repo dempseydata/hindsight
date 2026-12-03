@@ -191,6 +191,49 @@ class Trail(unittest.TestCase):
                                             "s2": {"date": "2026-08-03", "title": None}})
         self.assertEqual(data["former"], [])   # never renamed
 
+    def test_worktree_sessions_fold_into_the_parent(self):
+        """A session run in <root>/proj/.claude/worktrees/feat is stored as
+        `proj--claude-worktrees-feat`: its grains, skills and writes are
+        `proj`'s, a write reading as the parent's own relative path. A
+        project merely sharing the prefix (`projx--…`) stays out."""
+        self.declare("none\n")
+        wt = f"{self.root}/proj/.claude/worktrees/feat"
+        self.conn.executemany("INSERT INTO sessions (id, project, transcript_path, date,"
+                              " status) VALUES (?, ?, 'x', ?, 'done')",
+                              [("w1", "proj--claude-worktrees-feat", "2026-08-06"),
+                               ("w2", "projx--claude-worktrees-feat", "2026-08-06")])
+        self.conn.executemany("INSERT INTO command_grains (session_id, command, at)"
+                              " VALUES (?,?,?)",
+                              [("w1", "/mattpocock-skills:tdd", "2026-08-06T10:00:00Z"),
+                               ("w2", "/mattpocock-skills:pr", "2026-08-06T10:00:00Z")])
+        self.conn.executemany("INSERT INTO tool_events (session_id, name, at, file_path,"
+                              " consumer_type, consumer) VALUES (?,?,?,?,?,?)", [
+            ("w1", "Write", "2026-08-06T10:05:00Z", f"{wt}/build/w.py", "builtin", "Write"),
+            ("w2", "Write", "2026-08-06T10:05:00Z", f"{wt}/build/v.py", "builtin", "Write")])
+        data = how.how_data(self.conn, "proj", self.root)
+        names = [(e["kind"], e["name"]) for e in data["trail"]]
+        self.assertEqual(names[-2:], [("command", "/mattpocock-skills:tdd"),
+                                      ("write", "build/w.py")])
+        self.assertNotIn(("command", "/mattpocock-skills:pr"), names)
+        self.assertIn("w1", data["sessions"])
+        self.assertNotIn("w2", data["sessions"])
+
+    def test_selector_lists_live_workspace_folders_only(self):
+        """The house-master fallback declares for any name, so the selector
+        keeps only names that are a folder under projects_dir today: not a
+        deleted project, a worktree, a temp dir or a path outside the root."""
+        import serve
+        (self.root / "proj").mkdir()
+        self.conn.executemany("INSERT INTO sessions (id, project, transcript_path, date,"
+                              " status) VALUES (?, ?, 'x', '2026-08-06', 'done')",
+                              [("w1", "proj--claude-worktrees-feat"),
+                               ("t1", "-private-tmp-claude-501--scratchpad"),
+                               ("g1", "gone")])
+        with unittest.mock.patch.object(how, "house_master",
+                                        return_value=(self.root / "m.md", None)):
+            (self.root / "m.md").write_text("---\nstages: []\n---\n")
+            self.assertEqual(serve.declaring_projects(self.conn, self.root), ["proj"])
+
     def test_writes_under_a_former_root_join_the_trail(self):
         """Ticket #6 / ADR-0018: `proj` was `proj-v0`, then `proj-v1`, before
         its current name — presence history says so, and the sessions were

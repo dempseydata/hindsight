@@ -253,6 +253,29 @@ def stage_for(stages, kind, name):
     return None
 
 
+# A worktree session (cwd <root>/.claude/worktrees/<name>) is the parent
+# project's work. Its transcript dirname, and so its stored project, is
+# "<project>--claude-worktrees-<name>"; the stored name stays as synced
+# (ADR-0018 would re-key it back), so the fold is here, at read time.
+IN_PROJECT = "(s.project = ? OR s.project GLOB ?)"
+WORKTREE_SEP = "--claude-worktrees-"
+
+
+def parent_project(name):
+    """A worktree's stored name -> its project; any other name unchanged.
+    A name outside the workspace (leading '-', e.g. a scratchpad under a
+    worktree) is not a worktree of a project and is left alone. serve.py
+    registers this as SQL `project_of` for the what- and where-views."""
+    head, sep, _ = (name or "").partition(WORKTREE_SEP)
+    return head if sep and head and not head.startswith("-") else name
+WORKTREE_DIR = re.compile(r"^\.claude/worktrees/[^/]+/")
+
+
+def project_args(project):
+    """Bind values for one IN_PROJECT."""
+    return project, project + WORKTREE_SEP + "*"
+
+
 def _events(conn, project, roots):
     """The raw trail: grains, skill calls and first-touch writes under any
     of the project's roots — current first, then former names' (ADR-0018:
@@ -264,8 +287,9 @@ def _events(conn, project, roots):
     marks = ", ".join("?" * len(FILE_TOOLS))
     under = " OR ".join("substr(t.file_path, 1, ?) = ?" for _ in prefixes)
 
-    def rel(path):
-        return next(path[len(p):] for p in prefixes if path.startswith(p))
+    def rel(path):  # a worktree's file reads as the parent's same file
+        return WORKTREE_DIR.sub("", next(path[len(p):] for p in prefixes
+                                         if path.startswith(p)), count=1)
     # writes: one event per (session, file) — the first touch; a file edited
     # forty times in a session is one step on the trail, not forty
     # ponytail: grouped on the absolute path, so a file touched under both
@@ -275,17 +299,17 @@ def _events(conn, project, roots):
              "name": rel(name) if kind == "write" else name}
             for kind, sid, at, name in conn.execute(f"""
         SELECT 'command', g.session_id, g.at, g.command FROM command_grains g
-          JOIN sessions s ON s.id = g.session_id WHERE s.project = ?
+          JOIN sessions s ON s.id = g.session_id WHERE {IN_PROJECT}
         UNION ALL
         SELECT 'skill', t.session_id, t.at, t.consumer FROM tool_events t
           JOIN sessions s ON s.id = t.session_id
-          WHERE s.project = ? AND t.consumer_type = '{SKILL}'
+          WHERE {IN_PROJECT} AND t.consumer_type = '{SKILL}'
         UNION ALL
         SELECT 'write', t.session_id, MIN(t.at), t.file_path FROM tool_events t
           JOIN sessions s ON s.id = t.session_id
-          WHERE s.project = ? AND t.name IN ({marks}) AND ({under})
+          WHERE {IN_PROJECT} AND t.name IN ({marks}) AND ({under})
           GROUP BY t.session_id, t.file_path""",
-                (project, project, project, *sorted(FILE_TOOLS),
+                (*project_args(project) * 3, *sorted(FILE_TOOLS),
                  *(x for p in prefixes for x in (len(p), p))))]
     rows.sort(key=lambda r: (r["at"] or "", r["kind"], r["name"]))
     return rows
@@ -470,7 +494,7 @@ def how_data(conn, project, projects_dir=DEFAULT_PROJECTS_DIR, claude_md=None):
     for sid, date, md in conn.execute(
             f"SELECT s.id, {session_day('s')}, a.markdown FROM sessions s"
             " LEFT JOIN audit a ON a.session_id = s.id AND a.skip = 0"
-            " WHERE s.project = ?", (project,)):
+            f" WHERE {IN_PROJECT}", project_args(project)):
         sessions[sid] = {"date": date, "title": audit_title(md)}
     runs, detail = (run_ledger(trail, sessions, detail=True)
                     if state == "valid" else ([], []))

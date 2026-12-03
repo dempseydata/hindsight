@@ -1,6 +1,6 @@
 # ADR-0018: A project is its folder, not its name — identity by inode, renames observed, history stays with the folder
 
-**Date:** 2026-09-08 · **Status:** accepted · **Decides:** the folder-rename question raised 2026-09-08 (tickets cut by `to-tickets` follow)
+**Date:** 2026-09-08 · **Status:** accepted, amended 2026-12-03 (Consequences) · **Decides:** the folder-rename question raised 2026-09-08 (tickets cut by `to-tickets` follow)
 
 ## Context
 
@@ -31,3 +31,4 @@ The operator's principle, put to a grilling: **insights stay with the folder the
 - Presence reads the workspace root both ways: name → folder for every name a session references, and inode → name over the root's top-level folders for every identity a session carries. The second is what lets a rename be re-keyed the run after it happens, before any session opens under the new name; without it a live folder sat hidden under its old name until one did. A nested project folder is found only the first way — a stated ceiling.
 - The hook payload, the listener's stored attributes and the sessions table each gain the folder identity; the hook's failure mode stays silent and bounded. Sessions predating the change carry no identity until the operator stamps them.
 - Re-keying substrate rows on rename is not the history re-shaping ADR-0009 forbids: a rename is not a deletion, and by (1) the rows always belonged to that folder.
+- *Amended 2026-12-03:* a worktree is its project's work. A session run in `<project>/.claude/worktrees/<name>` syncs as `<project>--claude-worktrees-<name>` and keeps that stored name: its folder has its own inode, so re-keying it to the parent would be undone by the re-keying above every run. The views fold it at read time instead: `how.parent_project` maps the name to `<project>`, the how-view's session filter matches both, and `serve.open_db` registers the same rule as SQL `project_of` for the what- and where-views. A name outside the workspace root (a scratchpad under a worktree) is not folded.

@@ -65,4 +65,4 @@ The five canonical defaults, label strings equal to role names. See `docs/agents
 Single-context: root `CONTEXT.md` + `docs/adr/`. See `docs/agents/domain.md`.
 
 ## Design skills
-Direction is settled (ADR-0007, ADR-0008) — a new surface still runs the design flow in the house process, with the settled direction as an input. `taste-skill:design-taste-frontend` (the `taste-skill@taste-skill` plugin, user scope, nothing copied into the repo) is the taste-skill fallback for a new surface — it draws candidate directions from its own internal library, not a named-variant pick; `impeccable` fine-tunes only after a direction is chosen.
+ADR-0007's direction stands until the restyle's direction ADR supersedes it (map #118). ADR-0044 opens the UI to React, Tailwind and shadcn/ui. A new surface runs the design flow in the house process. The dashboard is a dense tool UI, so it diverges with `/impeccable shape` and directions compared in Impeccable's Operate mode, not with `taste-skill`, whose layouts enforce one section per screen (issue #132). `impeccable` fine-tunes only after a direction is chosen.

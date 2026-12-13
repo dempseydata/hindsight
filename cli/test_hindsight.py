@@ -224,6 +224,18 @@ class OpsTest(unittest.TestCase):
         self.assertIn("no database", log.read_text())
         self.assertEqual(log.stat().st_mode & 0o777, 0o600)
 
+    def test_serve_logs_one_start_line_per_launch(self):
+        # The start line (#130) tells "down" from "not used" in the view-use record.
+        with mock.patch.object(hindsight, "SERVE_PORT", self.free_port()):
+            self.run_ops("serve")
+            self.run_ops("serve")
+        starts = [l for l in (self.home / "logs" / "serve.log").read_text().splitlines()
+                  if " views server start " in l]
+        self.assertEqual(len(starts), 2)
+        for line in starts:
+            self.assertRegex(line, r"^\d{4}-\d\d-\d\d \d\d:\d\d:\d\d views server start pid \d+$")
+            self.assertNotIn('"GET ', line)
+
     def test_serve_tightens_an_existing_world_readable_log(self):
         log = self.home / "logs" / "serve.log"
         log.parent.mkdir(parents=True)

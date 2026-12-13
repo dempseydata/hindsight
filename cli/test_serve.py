@@ -10,7 +10,11 @@ import io
 import json
 import os
 import re
+import signal
+import socket
 import sqlite3
+import subprocess
+import sys
 import tempfile
 import threading
 import time
@@ -473,6 +477,30 @@ class ServerTest(unittest.TestCase):
         lines = [l for l in err.getvalue().splitlines() if '"GET ' in l]
         self.assertEqual(len(lines), 1)
         self.assertRegex(lines[0], r'\[\d{2}/\w{3}/\d{4} \d{2}:\d{2}:\d{2}\] "GET /how\?p=alpha HTTP/1\.1" 200')
+
+    def test_a_signal_stop_leaves_one_stop_line(self):
+        # The stop line (#130): SIGTERM and SIGHUP end the server cleanly, saying which.
+        with socket.socket() as s:
+            s.bind(("127.0.0.1", 0))
+            port = s.getsockname()[1]
+        for sig in (signal.SIGTERM, signal.SIGHUP):
+            p = subprocess.Popen([sys.executable, str(Path(serve.__file__)), "--port", str(port),
+                                  "--db", str(self.db), "--projects-dir", self.tmp.name],
+                                 stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+            for _ in range(100):
+                try:
+                    socket.create_connection(("127.0.0.1", port), timeout=0.1).close()
+                    break
+                except OSError:
+                    time.sleep(0.05)
+            p.send_signal(sig)
+            out, _ = p.communicate(timeout=10)
+            self.assertEqual(p.returncode, 0)
+            stops = [l for l in out.splitlines() if " views server stop " in l]
+            self.assertEqual(len(stops), 1)
+            self.assertRegex(stops[0], rf"^\d{{4}}-\d\d-\d\d \d\d:\d\d:\d\d views server stop"
+                                       rf" {sig.name} pid {p.pid}$")
+            self.assertNotIn('"GET ', stops[0])
 
     def test_root_redirects_to_what(self):
         r, _ = self.get("/")

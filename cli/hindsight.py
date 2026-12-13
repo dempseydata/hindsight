@@ -189,6 +189,8 @@ def serve():
                               "--port", str(SERVE_PORT)],
                              stdin=subprocess.DEVNULL, stdout=f, stderr=f,
                              start_new_session=True)
+        # A start line tells "down" from "not used" in the view-use record (#130).
+        f.write(f"{time.strftime('%Y-%m-%d %H:%M:%S')} views server start pid {p.pid}\n".encode())
     print(f"views server starting on http://127.0.0.1:{SERVE_PORT}/what, log {log}")
     return p
 

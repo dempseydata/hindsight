@@ -57,7 +57,9 @@ import argparse
 import datetime
 import html
 import json
+import os
 import re
+import signal
 import sqlite3
 import statistics
 import sys
@@ -917,6 +919,14 @@ def db_missing(db):
     return None
 
 
+def stop_on_signal(signum, frame):
+    """The stop line of the view-use record (#130). SIGKILL can't be caught, so a
+    start with no stop line before the next start means SIGKILL or a crash."""
+    print(f"{datetime.datetime.now():%Y-%m-%d %H:%M:%S} views server stop"
+          f" {signal.Signals(signum).name} pid {os.getpid()}", flush=True)
+    raise SystemExit(0)
+
+
 def main(argv):
     ap = argparse.ArgumentParser(description=__doc__,
                                   formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -931,6 +941,8 @@ def main(argv):
         return 1
     server = make_server(port, db, args.projects_dir)
     print(f"hindsight · http://127.0.0.1:{server.server_address[1]}/what · Ctrl-C to stop")
+    for sig in (signal.SIGTERM, signal.SIGHUP):
+        signal.signal(sig, stop_on_signal)
     try:
         server.serve_forever()
     except KeyboardInterrupt:

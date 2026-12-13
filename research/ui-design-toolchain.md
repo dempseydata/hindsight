@@ -26,7 +26,7 @@ The constraints being tested against are ADR-0044 (drafted on `docs/131-ui-stack
 1. **Requirements:** Few's questionnaire (#127).
 2. **Structure and screenspace:** Bach et al.'s stages to screenspace, as a greybox on real data (#127; house "Structure first").
 3. **Direction:** `/impeccable shape`, then `new-work` in Operate mode, writing `tokens.css` values by the #131 routes. Kits are looked at only. taste-skill and designlang are left out: see *Direction*.
-4. **Building blocks:** shadcn `init`/`add`, plus `pick-ui-library` as a lookup to settle each extra dependency.
+4. **Building blocks:** shadcn `init`/`add`, plus `pick-ui-library` as a lookup to settle each extra dependency. Dotmira is reference-only: find an effect there, then install its upstream library directly. Never use the `@dotmira` registry.
 5. **Motion**, only after the static view passes the floor: Emil's `find-animation-opportunities` or `remove-animations` first, then `review-animations` as the gate.
 6. **Verification:** Playwright CLI measures the at-rest floor at 1440 × 900 in a fresh context, plus a second pass with `set-reduced-motion reduce`. Then `/impeccable critique` and `/impeccable audit`, with `/impeccable polish` last.
 7. **Judge** by Munzner's levels (#127).
@@ -132,6 +132,19 @@ None of them beats Recharts for this stack: it comes with shadcn, follows reduce
   - **Produces:** one recommendation from a curated list. For components: base-ui primitives, cmdk for ⌘K, Sonner toasts, Base UI Drawer. For motion: motion, NumberFlow. For charts: recharts, with Liveline only for streaming. Also Virtuoso for long lists, and zustand, clsx, cva.
   - **Fit [I].** It agrees with every pick above. It also flags Virtuoso for long ledgers, relevant if the What ledger grows past ~1,000 rows. Use it as a lookup, not as a step.
 
+- **Dotmira** (<https://dotmira.com/en>, added at the operator's request). Read 13 Dec 2026 from its own pages: home, `/en/developers`, `/en/pricing`, `/en/legal/credits` and `/en/legal/subscriber-license`.
+  - **What it is [V].** A catalogue, not a component library: "Effects and components from 246 open-source libraries in one place". Its filters cover React, HTML/CSS, Tailwind, Vue and Svelte, with a Charts category of 1,142 items. The home page gives two different totals (19,636 and 21,907).
+  - **How it installs [V].** It is a shadcn registry under the `@dotmira` namespace: `https://dotmira.com/r/{name}.json`, added to `components.json` with an `Authorization: Bearer ${DOTMIRA_TOKEN}` header, then `npx shadcn@latest add @dotmira/<id>`. Source is *copied* into the project: React items with their npm dependencies, HTML/CSS items under `components/dotmira/<id>/`, each file headed with author, source and licence. There is also an MCP server (`https://dotmira.com/mcp`). There is no REST API or CLI of its own (`/en/developers`).
+  - **Pinning [V].** The developers page says nothing about item versions or pinning.
+  - **Licence and price [V].** Third-party items keep their upstream open licence (MIT, Apache-2.0, BSD, ISC, CC0, CC BY and similar), and Dotmira's own components are MIT (`/en/legal/credits`). Code access is metered. Free accounts get 30 items a day for 72 hours, then 2 a day. The subscription is $9 a month or $75.60 a year, for 200 a day (`/en/pricing`).
+  - **Subscriber License [V].** Version of 27 November 2026, translated from a Russian original that cites the Russian Civil Code. It forbids:
+    - redistributing items "as a component set or library, UI kit, template, theme" (cl. 5.1(1));
+    - publishing their source "publicly outside an End Product" (cl. 5.1(2));
+    - removing the header comment and "subscriber mark" from openly published source (cl. 7.3).
+    New End Products after a subscription lapses need an active subscription (cl. 4.3). Upstream licences prevail for upstream items (cl. 2.2), and Dotmira's MIT items are free of these restrictions (cl. 3.7).
+  - **Built on, and charts and motion [V/I].** The pages read name no React or Tailwind version, no primitive set and no chart or motion library. Each item carries its upstream's stack. Whether any given chart or animation meets the at-rest floor and the honesty rules is therefore per item, and cannot be said for the catalogue as a whole **[I]**.
+  - **Fit [I].** It is a discovery index over other people's libraries, so it does not sit beside shadcn as a building block. It brings a per-account token, a metered daily quota, unversioned items and a Russian-law licence whose "subscriber mark" would enter a public repo. **File it as reference-only (study-only under #131 decision 4).** Use it to *find* an effect, then trace the item to its upstream library and install that from npm or its own registry under its own licence, pinned like everything else. Nothing is installed through `@dotmira`.
+
 ### Motion
 
 `emilkowalski/skills` (MIT). Install with `npx skills@latest add emilkowalski/skills`, or as the plugin `emil@emilkowalski`, with skills called as `/emil:<name>` **[V]**. <https://github.com/emilkowalski/skills>
@@ -179,6 +192,11 @@ House process (`my-standards/my-process.md` → Design, not in this repo): Struc
 - **Nivo and ECharts reduced-motion behaviour:** not verified.
 - **Recharts `Bar` and `Area` tweens:** checked only by reading `interpolate`, which they share. `Line` was read in full.
 - **Base UI vs Radix:** the shadcn changelog was read as entry titles only. How `init` chooses the primitive set was not read.
+- **Dotmira:**
+  - No source repository was found.
+  - The Subscription Terms and Terms of Use (which hold the governing-law terms) were not read.
+  - Whether the registry serves a fixed version of an item is not documented.
+  - Per-item stacks were not sampled.
 - **Licence notices in the bundle:** whether Vite keeps libraries' licence comments in the committed build was not checked.
 
 ## Sources
@@ -194,4 +212,5 @@ House process (`my-standards/my-process.md` → Design, not in this repo): Struc
 - taste-skill: <https://github.com/Leonxlnx/taste-skill>, plugin 2.5.1
 - designlang: <https://github.com/Manavarya09/design-extract>
 - Playwright CLI: <https://github.com/microsoft/playwright-cli>
+- Dotmira: <https://dotmira.com/en>, `/en/developers`, `/en/pricing`, `/en/legal/credits`, `/en/legal/subscriber-license`
 - npm registry `latest` metadata for every package version and licence quoted: <https://registry.npmjs.org/>

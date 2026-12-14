@@ -970,6 +970,62 @@ class ServerTest(unittest.TestCase):
         r, _ = self.get("/nope")
         self.assertEqual(r.status, 404)
 
+    def app_assets(self, body):
+        return re.findall(r'(?:src|href)="(/app/assets/[^"]+)"', body)
+
+    def test_app_serves_the_committed_bundle_with_the_live_tokens(self):
+        """#168 (S3, ADR-0047 §3–4): /app/ is the bundle's index.html with
+        design/tokens.css inlined per request; its assets come from cli/app/."""
+        r, body = self.get("/app/")
+        self.assertEqual(r.status, 200)
+        self.assertEqual(r.getheader("Content-Type"), "text/html; charset=utf-8")
+        self.assertIn('<div id="root"></div>', body)
+        self.assertIn(serve.TOKENS_CSS.read_text(), body)
+        assets = self.app_assets(body)
+        self.assertEqual({a.rsplit(".", 1)[1] for a in assets}, {"js", "css"})
+        for path in assets:
+            with self.subTest(path=path):
+                c = http.client.HTTPConnection("127.0.0.1", self.port)
+                c.request("GET", path)
+                a = c.getresponse()
+                data = a.read()
+                c.close()
+                self.assertEqual(a.status, 200)
+                self.assertEqual(data, (serve.REPO / "cli" / path.lstrip("/")).read_bytes())
+                self.assertRegex(a.getheader("Content-Type"), r"^text/(javascript|css)")
+
+    def test_app_refuses_a_rebound_host(self):
+        # S11: the bundle and its assets sit behind the same DNS-rebinding check
+        _, body = self.get("/app/")
+        for path in ["/app/"] + self.app_assets(body):
+            for host, status in ((f"evil.example:{self.port}", 403), (f"localhost:{self.port}", 200)):
+                with self.subTest(path=path, host=host):
+                    c = http.client.HTTPConnection("127.0.0.1", self.port)
+                    try:
+                        c.request("GET", path, headers={"Host": host})
+                        r = c.getresponse()
+                        r.read()
+                        self.assertEqual(r.status, status)
+                    finally:
+                        c.close()
+
+    def test_app_serves_nothing_outside_the_bundle(self):
+        """S12: missing files, directories, traversal in any spelling,
+        absolute paths and symlinks all 404."""
+        link = serve.REPO / "cli" / "app" / ".test-link"
+        link.symlink_to(Path(serve.__file__))
+        try:
+            for path in ("/app/missing.js", "/app/../serve.py", "/app/%2e%2e/serve.py",
+                         "/app/..%2fserve.py", "/app/assets/../../serve.py", "/app//etc/passwd",
+                         "/app/%2fetc%2fpasswd", "/app/assets", "/app/assets/", "/app/.test-link",
+                         "/app", "/apps/"):
+                with self.subTest(path=path):
+                    r, body = self.get(path)
+                    self.assertEqual(r.status, 404)
+                    self.assertNotIn("import ", body)
+        finally:
+            link.unlink()
+
     def test_header_data_range_and_days(self):
         conn = serve.open_db(self.db)
         data = serve.header_data(conn)

@@ -7,6 +7,8 @@ URI): never invokes the model, never writes the DB, never grows a run
 button. The where-view's metrics refresh is browser reload — every GET
 re-queries the DB live. design/tokens.css (the direction contract) is
 inlined at render time, so a token edit shows on the next reload.
+The restyle's committed bundle (cli/app/, built from ui/) is served under
+/app/, its index.html carrying the same live tokens.css (ADR-0047 §2–4).
 
 Every day bucket is the operator's local day, converted at read time from
 the stored UTC timestamp (ADR-0014) — `day_sql()` in SQL, `local_day()` in
@@ -56,6 +58,7 @@ renders its line-numbered error and the trail grouped by session.
 import argparse
 import datetime
 import html
+import mimetypes
 import json
 import os
 import re
@@ -82,6 +85,8 @@ TOKENS_CSS = REPO / "design" / "tokens.css"
 # tokens only — every colour via var(--o-*), chart ink on the ink palette,
 # selection on the compare hue (floor rules, tokens.css).
 ASSETS = REPO / "cli" / "assets"
+# The committed bundle (ADR-0044 §3, ADR-0047 §2–3), served under /app/.
+APP = REPO / "cli" / "app"
 DEFAULT_PORT = 8321
 
 # Chip policy (judged on real data, resolution of ticket #44): a project
@@ -872,6 +877,24 @@ def render(view, conn, query="", projects_dir=DEFAULT_PROJECTS_DIR):
 {tail}</body></html>"""
 
 
+def app_file(rel):
+    """The bundle's bytes and type for `rel` (the path under /app/), or None.
+    Only regular files found by walking cli/app/ are served, so traversal in
+    any spelling, absolute paths, directories and symlinks match nothing. The
+    index carries the live tokens.css, inlined per request (ADR-0047 §4)."""
+    rel = rel or "index.html"
+    for root, _, files in os.walk(APP):
+        for f in files:
+            full = Path(root, f)
+            if full.relative_to(APP).as_posix() == rel and not full.is_symlink():
+                if rel == "index.html":
+                    page = full.read_text().replace(
+                        "</head>", f"<style>{TOKENS_CSS.read_text()}</style></head>", 1)
+                    return page.encode(), "text/html; charset=utf-8"
+                return full.read_bytes(), mimetypes.guess_type(f)[0] or "application/octet-stream"
+    return None
+
+
 def make_server(port, db_path, projects_dir=DEFAULT_PROJECTS_DIR):
     class Handler(BaseHTTPRequestHandler):
         def do_GET(self):
@@ -886,16 +909,24 @@ def make_server(port, db_path, projects_dir=DEFAULT_PROJECTS_DIR):
                 self.end_headers()
                 return
             view = path.lstrip("/")
-            if view not in VIEWS:
+            if path.startswith("/app/"):
+                found = app_file(path.removeprefix("/app/"))
+                if found is None:
+                    self.send_error(404)
+                    return
+                body, ctype = found
+            elif view in VIEWS:
+                conn = open_db(db_path)
+                try:
+                    body = render(view, conn, query, projects_dir).encode()
+                finally:
+                    conn.close()
+                ctype = "text/html; charset=utf-8"
+            else:
                 self.send_error(404)
                 return
-            conn = open_db(db_path)
-            try:
-                body = render(view, conn, query, projects_dir).encode()
-            finally:
-                conn.close()
             self.send_response(200)
-            self.send_header("Content-Type", "text/html; charset=utf-8")
+            self.send_header("Content-Type", ctype)
             self.send_header("Content-Length", str(len(body)))
             self.end_headers()
             self.wfile.write(body)

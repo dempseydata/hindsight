@@ -1,6 +1,6 @@
 # ADR-0029: Tabler layout and card grammar on the Indigo deck's palette
 
-**Date:** 2026-09-29 · **Status:** accepted · **Decides:** map [#39](https://github.com/dempseydata/hindsight/issues/39) (Tabler look, decided per strand), closed by [#49](https://github.com/dempseydata/hindsight/issues/49) · **Amends:** ADR-0007 (Look, Spark grammar) · **Untouched:** ADR-0008, ADR-0017
+**Date:** 2026-09-29 · **Status:** superseded in part by ADR-0046 (2026-12-14): §1–2, §4–5, §7 and the amendment on record badges, hover lift and header type; §3, §6 and §8's caution rule stand · **Decides:** map [#39](https://github.com/dempseydata/hindsight/issues/39) (Tabler look, decided per strand), closed by [#49](https://github.com/dempseydata/hindsight/issues/49) · **Amends:** ADR-0007 (Look, Spark grammar) · **Untouched:** ADR-0008, ADR-0017
 
 ## Context
 

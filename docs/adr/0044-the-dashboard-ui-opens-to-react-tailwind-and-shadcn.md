@@ -1,6 +1,6 @@
 # ADR-0044: The dashboard UI opens to React, Tailwind and shadcn/ui
 
-**Date:** 2026-12-13 · **Status:** accepted · **Supersedes:** ADR-0008 §2 (zero-dep vanilla UI) · **Amends:** ADR-0008 (Consequences) · **Decides:** issue #131 (map #118, dashboards v2)
+**Date:** 2026-12-13 · **Status:** accepted · **Supersedes:** ADR-0008 §2 (zero-dep vanilla UI) · **Amends:** ADR-0008 (Consequences) · **Decides:** issues #131 and #143 (map #118, dashboards v2)
 
 ## Context
 
@@ -25,6 +25,9 @@ Lesson 11 (`background/ideation/v2-framing.md`) still applies. Chrome cost v1 it
 6. **The density floor is measured at rest:** a fresh context at 1440 × 900, no interaction, all motion settled (#126's figures, ADR-0029's method). Interaction may add anything that costs no rows at rest.
 7. **Motion keeps the honesty rules.** An animated figure ends on the exact stored value. Under `prefers-reduced-motion` the final state renders at once. A gap never animates through zero (ADR-0030 §7). These rules are restated in the direction ADR (issue #128).
 8. **ADR-0008's other clauses stand:** on-demand foreground, read-only, browser reload as refresh, no run button.
+9. **Only the official shadcn registry installs into the repo** (issue #143). A registry item is copied source, not a dependency, and this repo is public, so installing one publishes it. Anything from another registry enters as a pinned npm package from its upstream. Token-gated registries such as Dotmira's are out: their licence limits publishing item source, and their items carry no versions to pin.
+10. **The bundle ships its licence notices** (issue #143). Vite's `build.license` emits a third-party licence file beside the committed bundle, under a visible name, rebuilt and committed with every bundle change. Source copied in rather than installed (shadcn/ui components) carries its notice in the root `LICENSE` under a Third-party heading, one entry per source.
+11. **Allowed licences are MIT, ISC, BSD-2/3 and Apache-2.0**, with any Apache `NOTICE` text carried over (issue #143). Anything else needs a decided ticket before it lands. The check is review of the licence file's diff, which `security-preflight` sees before a push that changes dependencies.
 
 ## Alternatives rejected
 
@@ -37,5 +40,6 @@ Lesson 11 (`background/ideation/v2-framing.md`) still applies. Chrome cost v1 it
 - ADR-0008's consequence that "any UI dependency, build step, or CDN fetch requires a new ADR" now holds only for CDN fetches. Dependencies and a development build step are allowed by this ADR.
 - `cli/assets/` and the view HTML assembly in `cli/serve.py` are replaced by a committed bundle and JSON endpoints. `test_serve.py` moves from asserting HTML to asserting JSON.
 - Claude Design's HTML/CSS output is now reference to be rebuilt in components, not markup to adopt (ADR-0008 §3 already treated comps as reference).
+- Licence comments may be stripped by minification; decision 10 does not depend on them.
 - Reference kits are study-only. Nothing verbatim enters the repo, and no `tokens.css` value is lifted from one (issue #131, decision 4).
 - Whether the JSON endpoints share their queries with the MCP server's tools (ADR-0043, issue #125) is left open on the map.

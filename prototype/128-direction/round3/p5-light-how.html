@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<!-- Palette study p5 "Slate / cobalt, orange alert", light theme. 60 bg/panel/well/line · 30 bar/seg/s1-s4 · 10 accent/accent-tint · fixed problem/caution/hatch -->
+<html lang="en"><head><meta charset="utf-8"><title>hindsight · how</title>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500&family=Schibsted+Grotesk:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#f4f6f9;--bg2:#e8ecf1;--panel:#ffffff;--well:#f3f5f8;--line:#e0e5ec;--ink:#131a26;--ink2:#4a5566;--ink3:#5c6878;--bar:#1d2634;--bar-ink:#f1f4f8;--bar-ink2:#a9b4c4;--seg:#2b3546;--s1:#34527d;--s2:#6f8fbd;--s3:#a9bedb;--s4:#c6cfdb;--accent:#2450d4;--accent-tint:#e7edfc;--on-accent:#ffffff;--problem:#a3123f;--caution:#c2410c;--caution-tint:#fff1e8;--hatch:#8592a6;--sh1:rgba(16,22,34,.06);--sh2:rgba(16,22,34,.14);--ring:rgba(16,22,34,.05);--st1:#6f4fa0;--st2:#2f6fb8;--st3:#2f8a57;--st4:#b0703a;--st5:#8b7d12;--st6:#2a8f8f;--st7:#9c4a3a;color-scheme:light}
+*{box-sizing:border-box}html,body{width:1440px;height:900px;overflow:hidden;margin:0}
+body{position:relative;background:linear-gradient(180deg,var(--bg) 0%,var(--bg2) 100%);color:var(--ink);font:400 13.5px/20px "Schibsted Grotesk",system-ui,sans-serif;-webkit-font-smoothing:antialiased}
+::selection{background:var(--accent-tint)}
+button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer}
+button:focus-visible,a:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.m{font-family:"JetBrains Mono",ui-monospace,monospace;font-variant-numeric:tabular-nums}
+.lab{font:500 10.5px/14px "JetBrains Mono",ui-monospace,monospace;letter-spacing:.12em;text-transform:uppercase;color:var(--ink3)}
+.mu{color:var(--ink2)}.q{color:var(--ink3)}
+a.l{color:var(--ink);text-decoration:underline;text-decoration-color:var(--accent);text-underline-offset:3px;text-decoration-thickness:1.5px}
+.panel{position:absolute;left:12px;right:12px;background:var(--panel);border-radius:24px;box-shadow:0 0 0 1px var(--ring),0 1px 2px var(--sh1),0 12px 32px -10px var(--sh2)}
+.well{background:var(--well);border-radius:14px;box-shadow:inset 0 1px 2px var(--sh1),inset 0 0 0 1px var(--ring)}
+.top{position:absolute;top:12px;left:12px;right:12px;height:56px;border-radius:20px;background:var(--bar);color:var(--bar-ink);box-shadow:0 0 0 1px var(--ring),0 1px 2px var(--sh1),0 12px 32px -10px var(--sh2);display:flex;align-items:center;gap:20px;padding:0 12px 0 20px}
+.top .lab,.top .q{color:var(--bar-ink2)}
+.brand{display:flex;align-items:center;gap:9px;font-weight:600;font-size:17px;letter-spacing:-.01em;margin-right:6px}
+.seg{display:inline-flex;align-items:center;background:var(--seg);border-radius:999px;padding:3px;box-shadow:inset 0 1px 2px rgba(0,0,0,.18)}
+.seg button{height:30px;padding:0 14px;border-radius:999px;color:var(--bar-ink2);font-weight:500}
+.seg button[aria-pressed=true],.seg button[aria-current]{background:var(--accent);color:var(--on-accent);font-weight:600;box-shadow:0 1px 1px rgba(0,0,0,.12),0 3px 8px -3px rgba(0,0,0,.35)}
+.seg.sm button{height:26px;padding:0 11px;font-size:12.5px}
+.grp{display:flex;align-items:center;gap:8px}
+.kbd{display:inline-block;font:500 10.5px/16px "JetBrains Mono",monospace;padding:0 5px;border:1px solid color-mix(in oklab,var(--bar-ink) 22%,var(--bar));border-bottom-width:2px;border-radius:5px;background:var(--bar);color:var(--bar-ink2)}
+.find{display:flex;align-items:center;gap:8px;height:36px;width:236px;padding:0 8px 0 12px;border-radius:12px;background:var(--seg);color:var(--bar-ink2)}
+.find .kbd{margin-left:auto}
+h1{margin:0;font-weight:500;font-size:42px;line-height:46px;letter-spacing:-.025em}
+h2{margin:0;font-weight:600;font-size:15px;line-height:20px;letter-spacing:-.005em}
+.hrow{display:flex;align-items:baseline;gap:18px}
+.chip{display:inline-flex;align-items:center;gap:7px;height:28px;padding:0 12px 0 10px;border-radius:999px;border:1px solid var(--line);background:var(--panel);color:var(--ink2);font-weight:500;font-size:13px}
+.chip i{width:9px;height:9px;border-radius:2px;border:1.5px solid var(--ink3)}
+.chip[aria-pressed=true]{border-color:var(--accent);background:var(--accent-tint);color:var(--ink)}
+.chip[aria-pressed=true] i{background:var(--accent);border-color:var(--accent)}
+.strip{display:flex;align-items:center;gap:6px}
+.note{font-size:12.5px;line-height:17px;color:var(--ink2);white-space:nowrap}
+.pill{display:inline-flex;align-items:center;gap:5px;height:20px;padding:0 8px;border-radius:999px;font:500 11px/20px "JetBrains Mono",monospace;white-space:nowrap;border:1px solid var(--line);color:var(--ink2);background:var(--panel)}
+.flag{background:var(--caution-tint);border:1.5px dashed var(--caution);color:var(--caution);font-weight:600}
+.now{background:var(--accent);border-color:var(--accent);color:var(--on-accent)}
+.caut{border:1.5px dashed var(--caution)}
+.hatch{background-image:repeating-linear-gradient(135deg,color-mix(in srgb,var(--hatch) 40%,transparent) 0 1px,transparent 1px 6px)}
+.cs{display:flex;align-items:center;gap:12px;padding:9px 12px 9px 14px;border-radius:14px;border:1px solid var(--line);background:var(--panel)}
+.cs p{margin:0;flex:1;font-size:13.5px}
+table{border-collapse:collapse;width:100%;table-layout:fixed}
+th{text-align:left;font-weight:500}
+.n{text-align:right}
+.gl{stroke:var(--line);stroke-width:1}.gl.d{stroke-dasharray:3 4}
+</style></head><body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs><pattern id="hx" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><line x1="0" y1="0" x2="0" y2="6" style="stroke:var(--hatch)" stroke-width="1.2" stroke-opacity=".6"/></pattern></defs></svg>
+<header class="top"><div class="brand"><svg width="22" height="22" viewBox="0 0 22 22" aria-hidden="true"><circle cx="11" cy="11" r="9.5" fill="none" style="stroke:var(--bar-ink)" stroke-width="1.6"/><path d="M5 13.5c2.5-3 5-3.6 7.5-2s4 1.2 5-1" fill="none" style="stroke:var(--accent)" stroke-width="1.6" stroke-linecap="round"/><path d="M6.5 8.5c2-1.6 4-1.8 6-.6" fill="none" style="stroke:var(--bar-ink2)" stroke-width="1.6" stroke-linecap="round"/></svg>hindsight</div>
+<nav class="seg" aria-label="views"><button>what</button><button>where</button><button aria-current=page>how</button></nav>
+<div class="grp" role="group" aria-label="window"><span class="lab">window</span><div class="seg sm"><button class="m" aria-pressed="false">7</button><button class="m" aria-pressed="false">14</button><button class="m" aria-pressed="true">28</button><button class="m" aria-pressed="false">90</button><button class="m" aria-pressed="false">all</button></div><button class="q" style="font-size:12.5px;padding:0 6px">clear</button></div>
+<div style="margin-left:auto" class="find"><svg width="15" height="15" viewBox="0 0 16 16" aria-hidden="true"><circle cx="7" cy="7" r="4.8" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M10.6 10.6 14 14" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg><span>Find a project</span><span class="kbd">⌘K</span></div>
+<div class="grp"><span class="lab">theme</span><div class="seg sm" role="group" aria-label="theme"><button aria-pressed="true">auto</button><button aria-pressed="false">dark</button><button aria-pressed="false">light</button></div></div></header>
+<style>
+.ks{flex:none;display:inline-block;width:13px;height:13px;border-radius:3px;border:2px solid;margin-top:3px}
+.st{display:flex;gap:12px;padding:9px 12px;border-radius:12px}.st+.st{margin-top:2px}.st b{font-weight:600}
+.st.none{border:1.5px dashed var(--hatch)}
+.col h3{margin:0 0 8px}.col ul{margin:0;padding:0;list-style:none}.col li{padding:6px 10px;border-radius:10px;font-size:13px;line-height:18px}.col li+li{margin-top:4px}
+.x{text-decoration:line-through;text-decoration-thickness:1px;color:var(--ink3)}
+.db{display:grid;grid-template-rows:62px auto auto;gap:4px;width:74px}.dbb{display:flex;flex-direction:column;justify-content:flex-end;height:62px;background:var(--panel);border-radius:8px}
+.dl{display:flex;align-items:center;gap:5px;font-size:11.5px;color:var(--ink2);white-space:nowrap}.dl .ks{width:9px;height:9px;border-width:1.5px;margin:0}
+.dc{font-size:12px;color:var(--ink2)}
+</style>
+<main>
+<section class="panel" style="top:80px;padding:22px 24px 18px">
+<div class="hrow"><h1>How</h1><span class="lab">synced through <span class="m" style="color:var(--ink2)">2026-12-12</span> · <span class="m" style="color:var(--ink2)">701</span> sessions</span></div>
+<div class="mu" style="margin-top:4px">token usage per session from OTel, else the transcript's — days without data render as gaps; pruned transcripts read unknown, never zero</div>
+<div style="margin-top:14px;padding-top:14px;border-top:1px solid var(--line);display:flex;align-items:center;gap:16px">
+<div class="strip" role="radiogroup" aria-label="project"><span class="lab" style="margin-right:8px">project</span><button class="chip" aria-pressed="true"><i></i>hindsight</button><button class="chip" aria-pressed="false"><i></i>atlas</button><button class="chip" aria-pressed="false"><i></i>field-notes</button><button class="chip" aria-pressed="false"><i></i>kiln</button><button class="chip" aria-pressed="false"><i></i>orchard</button><button class="chip" aria-pressed="false"><i></i>lantern</button></div>
+<span class="note">the choice switches the view — workspace folders that declare a process</span></div>
+</section>
+<section class="panel" style="top:260px;right:auto;width:432px;height:628px;padding:20px 18px">
+<div style="display:flex;align-items:baseline;gap:10px;padding:0 6px 10px"><h2>Stated process</h2><span class="m q" style="font-size:12px">process: house master</span></div>
+<div class="st"><i class="ks" style="border-color:var(--st1)"></i><div><div><b>Ideate</b> <span class="mu" style="font-size:12.5px">1 event · <span class='m'>2026-11-13</span></span></div><div class="m q" style="font-size:11px;line-height:16px">commands: brainstorm</div></div></div><div class="st"><i class="ks" style="border-color:var(--st2)"></i><div><div><b>Plan</b> <span class="mu" style="font-size:12.5px">149 events · <span class='m'>2026-09-08 → 2026-11-24</span></span></div><div class="m q" style="font-size:11px;line-height:16px">commands: wayfinder, grilling, domain-modeling, research, prototype</div></div></div><div class="st"><i class="ks" style="border-color:var(--st3)"></i><div><div><b>Design</b> <span class="mu" style="font-size:12.5px">5 events</span></div><div class="m q" style="font-size:11px;line-height:16px">commands: impeccable, design-taste-frontend</div></div></div><div class="st"><i class="ks" style="border-color:var(--st4)"></i><div><div><b>Build</b> <span class="mu" style="font-size:12.5px">148 events</span></div><div class="m q" style="font-size:11px;line-height:16px">commands: tdd, diagnosing-bugs, code-review</div></div></div><div class="st"><i class="ks" style="border-color:var(--st5)"></i><div><div><b>Review</b> <span class="mu" style="font-size:12.5px">71 events</span></div><div class="m q" style="font-size:11px;line-height:16px">commands: independent-review, release-gate</div></div></div><div class="st none hatch"><i class="ks hatch" style="border-color:var(--st6)"></i><div><div><b>Release</b> <span class="q" style="font-size:12.5px">nothing observed</span></div><div class="m q" style="font-size:11px;line-height:16px">commands: ship, release-notes</div></div></div><div class="st none hatch"><i class="ks hatch" style="border-color:var(--st7)"></i><div><div><b>Learn</b> <span class="q" style="font-size:12.5px">nothing observed</span></div><div class="m q" style="font-size:11px;line-height:16px">commands: retro</div></div></div>
+<div style="margin:14px 6px 0;padding-top:12px;border-top:1px solid var(--line)"><div class="lab" style="margin-bottom:4px">off-script</div>
+<div style="font-size:13px">Build → Plan without Review, <span class="m" style="font-size:12px">2026-12-02 · 2026-12-07 · 2026-12-11</span></div></div>
+</section>
+<section class="panel" style="top:260px;left:456px;padding:20px 22px 20px">
+<div style="display:flex;align-items:baseline;gap:12px"><h2>Status</h2><span class="m q" style="font-size:11.5px;margin-left:auto">narrative written 2026-12-12 by claude-haiku</span></div>
+<div style="display:grid;grid-template-columns:1.35fr 1.1fr .75fr;gap:16px;margin-top:12px" class="col">
+<div><h3 class="lab">standing <span class="m" style="letter-spacing:0">3</span></h3><ul>
+<li>One ingest-only listener via plugin capture on Stop <span class="m q" style="font-size:11.5px;display:block">(ADR-0001, ADR-0033, Nov 16)</span></li>
+<li>Raw records keyed by position, compacted per session <span class="m q" style="font-size:11.5px;display:block">(ADR-0031, ADR-0034, Nov 15)</span></li>
+<li>UI opens to React, Tailwind and shadcn/ui <span class="m q" style="font-size:11.5px;display:block">(ADR-0044, Dec 13)</span></li></ul></div>
+<div><h3 class="lab">superseded <span class="m" style="letter-spacing:0">2</span></h3><ul>
+<li class="hatch" style="box-shadow:inset 0 0 0 1px var(--line)"><span class="x">Hook self-instrumentation (Aug 29)</span> → capture runs on Stop (Nov 15)</li>
+<li class="hatch" style="box-shadow:inset 0 0 0 1px var(--line)"><span class="x">The so-what view (ADR-0021–0025)</span> → dropped after the dry run (ADR-0026)</li></ul></div>
+<div><h3 class="lab">now</h3><ul><li style="background:var(--accent-tint);box-shadow:inset 0 0 0 1px var(--accent)"><span class="pill now" style="height:18px;font-size:10.5px;margin-right:4px">now</span> Design, since Dec 13: choosing the dashboard's styling direction</li></ul></div>
+</div>
+<div class="well" style="margin-top:12px;padding:14px 18px 14px;display:flex;gap:26px;align-items:flex-end">
+<div style="flex:none"><div class="lab">runs · plan since <span class="m">2026-11-24</span></div>
+<div style="display:flex;align-items:baseline;gap:10px"><span style="font-size:88px;line-height:84px;letter-spacing:-.045em">17</span><span class="mu" style="font-size:13px;line-height:18px">runs<br><span class="m">94</span> sessions</span></div></div>
+<div style="flex:1;display:flex;gap:6px;justify-content:flex-end"><div class="db"><div class="dbb"><div class="hatch" style="height:100%;border-radius:6px;box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--hatch) 50%,transparent)"></div></div><div class="dl"><i class="ks" style="border-color:var(--st1)"></i><span>Ideate</span></div><div class="m dc">×0</div></div><div class="db"><div class="dbb"><div style="height:83%;background:var(--s2);border-radius:6px 6px 3px 3px"></div></div><div class="dl"><i class="ks" style="border-color:var(--st2)"></i><span>Plan</span></div><div class="m dc">×5</div></div><div class="db"><div class="dbb"><span class="pill now" style="height:16px;font-size:10px;padding:0 6px;margin:4px auto auto">now</span><div style="height:17%;background:var(--s2);border-radius:6px 6px 3px 3px"></div></div><div class="dl"><i class="ks" style="border-color:var(--st3)"></i><span>Design</span></div><div class="m dc">×1</div></div><div class="db"><div class="dbb"><div style="height:100%;background:var(--s2);border-radius:6px 6px 3px 3px"></div></div><div class="dl"><i class="ks" style="border-color:var(--st4)"></i><span>Build</span></div><div class="m dc">×6</div></div><div class="db"><div class="dbb"><div style="height:50%;background:var(--s2);border-radius:6px 6px 3px 3px"></div></div><div class="dl"><i class="ks" style="border-color:var(--st5)"></i><span>Review</span></div><div class="m dc">×3</div></div><div class="db"><div class="dbb"><div class="hatch" style="height:100%;border-radius:6px;box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--hatch) 50%,transparent)"></div></div><div class="dl"><i class="ks" style="border-color:var(--st6)"></i><span>Release</span></div><div class="m dc">×0</div></div><div class="db"><div class="dbb"><div class="hatch" style="height:100%;border-radius:6px;box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--hatch) 50%,transparent)"></div></div><div class="dl"><i class="ks" style="border-color:var(--st7)"></i><span>Learn</span></div><div class="m dc">×0</div></div><div class="db"><div class="dbb caut" style="border-radius:8px;padding:2px;justify-content:space-between"><span class="m" style="font-size:10px;line-height:14px;text-align:center;color:var(--caution);font-weight:600;margin-top:3px">repeats</span><div style="height:48%;background:var(--caution-tint);box-shadow:inset 0 0 0 1px var(--caution);border-radius:6px"></div></div><div class="dl"><span style="color:var(--ink);font-weight:600">off-script</span></div><div class="m dc" style="color:var(--ink);font-weight:500">×3</div></div></div>
+</div>
+<div class="cs" style="margin-top:12px"><span class="pill flag">off-script ×3 in last 5 runs — repeats</span><p>Build went back to Plan without Review in three of the last five runs.</p><a class="l" href="#" style="font-size:13px">show runs</a></div>
+</section>
+<section class="panel" style="top:720px;left:456px;height:260px;padding:16px 22px">
+<div class="lab" style="margin-bottom:10px">phase runs · newest first</div>
+<div class="well" style="padding:12px 16px;display:flex;gap:12px"><i class="ks" style="border-color:var(--st3)"></i><div style="flex:1">
+<div><b style="font-weight:600">Design</b> <span class="pill now" style="height:18px;font-size:10.5px">now</span> <span class="m mu" style="font-size:12px;margin-left:4px">2026-12-13 · 2 sessions · 9 events</span></div>
+<ul style="margin:6px 0 6px;padding-left:18px;font-size:13px;line-height:19px"><li>Recorded requirements sheets for the three views</li><li>Opened the UI stack to React (ADR-0044)</li></ul>
+<div class="q" style="font-size:12px">used: <span class="pill" style="height:19px">mattpocock-skills:wayfinder</span> <span class="pill" style="height:19px">impeccable</span></div></div></div>
+<div style="padding:12px 16px;display:flex;gap:12px"><i class="ks" style="border-color:var(--st2)"></i><div><b style="font-weight:600">Plan</b> <span class="m mu" style="font-size:12px;margin-left:4px">2026-11-24 · 5 sessions · 22 events</span></div></div>
+</section></main></body></html>

@@ -1,0 +1,13 @@
+{
+  "name": "hindsight-floor-harness",
+  "private": true,
+  "description": "Dev-only Playwright floor harness for the dashboard views (ADR-0047). Not part of the plugin.",
+  "type": "module",
+  "scripts": {
+    "floor": "node floor.mjs",
+    "deltas": "node deltas.mjs"
+  },
+  "dependencies": {
+    "playwright": "1.64.1"
+  }
+}

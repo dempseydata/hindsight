@@ -1,0 +1,229 @@
+{
+ "daySet": [
+  "2026-08-24",
+  "2026-08-25",
+  "2026-08-28"
+ ],
+ "what": {
+  "7": {
+   "sessions": {
+    "direction": "flat",
+    "pct": 0
+   },
+   "actions": {
+    "direction": "down",
+    "pct": 52
+   },
+   "decisions": {
+    "direction": "down",
+    "pct": 56
+   },
+   "ADRs": {
+    "direction": "down",
+    "pct": 100
+   }
+  },
+  "14": {
+   "sessions": {
+    "direction": "up",
+    "pct": 4
+   },
+   "actions": {
+    "direction": "down",
+    "pct": 28
+   },
+   "decisions": {
+    "direction": "down",
+    "pct": 24
+   },
+   "ADRs": {
+    "direction": "flat",
+    "pct": 0
+   }
+  },
+  "28": {
+   "sessions": {
+    "direction": "flat",
+    "pct": 0
+   },
+   "actions": {
+    "direction": "down",
+    "pct": 13
+   },
+   "decisions": {
+    "direction": "down",
+    "pct": 12
+   },
+   "ADRs": {
+    "direction": "down",
+    "pct": 33
+   }
+  },
+  "90": {
+   "sessions": {
+    "direction": "down",
+    "pct": 1
+   },
+   "actions": {
+    "direction": "down",
+    "pct": 5
+   },
+   "decisions": {
+    "direction": "down",
+    "pct": 3
+   },
+   "ADRs": {
+    "direction": "down",
+    "pct": 11
+   }
+  },
+  "days": {
+   "sessions": "—",
+   "actions": "—",
+   "decisions": "—",
+   "ADRs": "—"
+  }
+ },
+ "where": {
+  "7": {
+   "input": {
+    "direction": "up",
+    "pct": 12
+   },
+   "output": {
+    "direction": "down",
+    "pct": 21
+   },
+   "cache create": {
+    "direction": "down",
+    "pct": 22
+   },
+   "cache read": {
+    "direction": "down",
+    "pct": 17
+   },
+   "sessions": {
+    "direction": "down",
+    "pct": 13
+   },
+   "tool calls": {
+    "direction": "down",
+    "pct": 23
+   },
+   "errors": "—",
+   "subagents": {
+    "direction": "flat",
+    "pct": 0
+   }
+  },
+  "14": {
+   "input": {
+    "direction": "down",
+    "pct": 11
+   },
+   "output": {
+    "direction": "up",
+    "pct": 20
+   },
+   "cache create": {
+    "direction": "up",
+    "pct": 2
+   },
+   "cache read": {
+    "direction": "flat",
+    "pct": 0
+   },
+   "sessions": {
+    "direction": "up",
+    "pct": 4
+   },
+   "tool calls": {
+    "direction": "up",
+    "pct": 8
+   },
+   "errors": "—",
+   "subagents": {
+    "direction": "up",
+    "pct": 100
+   }
+  },
+  "28": {
+   "input": {
+    "direction": "up",
+    "pct": 1
+   },
+   "output": {
+    "direction": "up",
+    "pct": 8
+   },
+   "cache create": {
+    "direction": "up",
+    "pct": 7
+   },
+   "cache read": {
+    "direction": "up",
+    "pct": 10
+   },
+   "sessions": {
+    "direction": "flat",
+    "pct": 0
+   },
+   "tool calls": {
+    "direction": "up",
+    "pct": 5
+   },
+   "errors": {
+    "direction": "down",
+    "pct": 78
+   },
+   "subagents": {
+    "direction": "flat",
+    "pct": 0
+   }
+  },
+  "90": {
+   "input": {
+    "direction": "flat",
+    "pct": 0
+   },
+   "output": {
+    "direction": "down",
+    "pct": 3
+   },
+   "cache create": {
+    "direction": "down",
+    "pct": 3
+   },
+   "cache read": {
+    "direction": "down",
+    "pct": 4
+   },
+   "sessions": {
+    "direction": "down",
+    "pct": 1
+   },
+   "tool calls": {
+    "direction": "down",
+    "pct": 1
+   },
+   "errors": {
+    "direction": "down",
+    "pct": 28
+   },
+   "subagents": {
+    "direction": "down",
+    "pct": 9
+   }
+  },
+  "days": {
+   "input": "—",
+   "output": "—",
+   "cache create": "—",
+   "cache read": "—",
+   "sessions": "—",
+   "tool calls": "—",
+   "errors": "—",
+   "subagents": "—"
+  }
+ }
+}

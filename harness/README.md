@@ -1,0 +1,34 @@
+# Floor harness
+
+Development-side Playwright check for the dashboard views (ADR-0047 §1–2, §8–9; spec #165, seam 2). It is not part of the plugin and stays outside `python3 -m unittest`.
+
+## Run it
+
+```
+cd harness && npm ci && npm run floor -- /what
+```
+
+Give any routes after `--`. Without `--url`, the harness serves the synthetic fixture store (`cli/test_helpers.py`) through `serve_fixture.py`. With `--url http://127.0.0.1:PORT`, it measures a server that is already running, such as `python3 cli/serve.py --port PORT` over a real store. Never commit what a real-store run prints.
+
+Each route is measured four times: light and dark, each with motion on and with reduced motion emulated. Every measurement uses a fresh browser context at 1440 × 900, with no interaction, after fonts load and finite animations finish. The output is JSON on stdout:
+
+| Field | Meaning |
+|---|---|
+| `firstRowTop`, `rowsAboveFold` | What: the first ledger row's top, and the rows wholly above 900px |
+| `top` | Where: the consumer league card's top. How: the Status panel's top |
+| `pageHeight` | the document's scroll height |
+| `offLoopback` | every request to a host other than loopback; empty is the pass |
+| `animations`, `stable` | reduced motion only: `getAnimations()` count, and whether two screenshots a second apart match (compared in memory, never written) |
+
+The figures come from the selectors in `FLOOR` in `floor.mjs`, keyed by the route's last path segment, so `/app/what` reads as `what`. A restyled view keeps those selectors or adds its own there.
+
+`python3 harness/serve_fixture.py [full|full-breakage|no-backlog|empty]` serves one of the stores on its own and prints its URL, for walking a scenario by hand. `full` has no open breakage, so the floor is measured without a transient banner; `full-breakage` is the same store with one open breakage, for walking the banner (S4).
+
+## Baselines
+
+Captured once from the old views on the fixture store, before any view cuts over. Treat them as frozen (ADR-0047, Consequences).
+
+- `baselines/floor.json`: `npm run -s floor -- /what /where /how > baselines/floor.json`. A view ticket's floor gate is new ≤ old on the same store.
+- `baselines/deltas.json`: `npm run -s deltas > baselines/deltas.json`. The stat-card deltas of the old What and Where for windows 7, 14, 28 and 90 and for the day set in `daySet`, each `{direction, pct}` or `"—"` (W12, R8).
+
+Playwright is pinned exactly to 1.64.1, the release whose Chromium (build 1248) is cached, so no browser is downloaded.

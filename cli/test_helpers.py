@@ -185,3 +185,237 @@ class DbHelpers:
             return dict(conn.execute("SELECT id, status FROM sessions"))
         finally:
             conn.close()
+
+
+# ---- the synthetic fixture store (ticket #167) --------------------------
+# One store for the unit tests and the floor harness (ADR-0047 §1, §9): it
+# holds what restyle-scenarios.md's "Test data requirements" list. Every
+# name, figure and line below is invented; nothing is drawn from a session.
+FIXTURE_FIRST, FIXTURE_LAST = "2026-03-01", "2026-08-31"   # 184 synced days:
+# the 90-day window needs 180 for a whole prior window (chrome.js priorWin)
+FIXTURE_OTEL_FROM = "2026-04-01"   # March is pre-capture: transcript tokens only
+FIXTURE_HOOKS_FROM = "2026-04-15"
+FIXTURE_GAP_DAY = "2026-07-15"     # inside coverage, no data at all (W14)
+FIXTURE_ZERO_DAY = "2026-07-20"    # observed, zero tokens (W4)
+
+HOUSE_STAGES = [("Ideate", "grill-me"), ("Plan", "to-spec"), ("Design", "shape"),
+                ("Build", "implement"), ("Review", "code-review"),
+                ("Release", "ship"), ("Learn", "retro")]
+# project -> (local-process.md text or None for the house master, stages, weight)
+FIXTURE_PROJECTS = {
+    "atlas": (None, HOUSE_STAGES, 6),
+    # a local process with neither Review nor Release
+    "beacon": ("local", [("Ideate", "brainstorm"), ("Plan", "plan"), ("Build", "build"),
+                         ("Learn", "learn")], 4),
+    # more than five other stages: the ramp cycles
+    "cobalt": ("local", [("Discover", "discover"), ("Frame", "frame"), ("Sketch", "sketch"),
+                         ("Prototype", "prototype"), ("Test", "test"), ("Ship", "deploy"),
+                         ("Measure", "measure"), ("Reflect", "reflect")], 3),
+    # the case-insensitive whole-name rule; "Code review" is never observed
+    "delta": ("local", [("Plan", "outline"), ("Build", "make"), ("REVIEW", "inspect"),
+                        ("review", "audit"), ("Code review", "pr-review")], 2),
+    "ember": (None, HOUSE_STAGES, 2),     # its workspace folder is gone: hidden chip
+    "fjord": ("invalid", [("Build", "forge")], 2),
+    "gamma": ("local", [("Build", "assemble")], 0),   # declares; only boundaries, no runs
+}
+FIXTURE_CONSUMERS = [  # (type, consumer, mcp tool, weight); calls placed by weight
+    ("mcp", "playwright", "click", 6), ("mcp", "playwright", "navigate", 4),
+    ("mcp", "github", "search", 3), ("cli", "gh", None, 5), ("cli", "git", None, 8),
+    ("cli", "npm", None, 2), ("skill", "grilling", None, 2), ("skill", "tdd", None, 2),
+    ("shell", "ls", None, 6), ("shell", "cat", None, 4),
+    ("builtin", "Read", None, 10), ("builtin", "Edit", None, 6)]
+
+
+def _declaration(stages):
+    return "---\nstages:\n" + "".join(
+        f"  - name: {n}\n    commands: [{c}]\n" for n, c in stages) + "---\n"
+
+
+def build_empty_store(root):
+    """A store with the production schema and no rows (S5)."""
+    import analyze
+    import listener
+    db = Path(root) / "hindsight.db"
+    conn = analyze.init_db(db)
+    conn.executescript(listener.SCHEMA)
+    conn.commit()
+    conn.close()
+    return db
+
+
+def build_fixture_store(root, backlog=True, breakage=False):
+    """Build the synthetic store under root -> (db, projects_dir, claude_md).
+    claude_md points at the store's own house master (seven stages); a caller
+    sets how.USER_CLAUDE_MD to it. backlog=False analyses every session, so
+    the analysis backlog is empty (W6). breakage=True adds one open breakage,
+    so every old view renders its banner (S4); off by default, as the floor
+    is measured without a transient banner."""
+    import random
+    root = Path(root)
+    rnd = random.Random(167)
+    db = build_empty_store(root)
+    projects_dir, house = root / "projects", root / "house"
+    house.mkdir(parents=True)
+    (house / "my-process.md").write_text(_declaration(HOUSE_STAGES))
+    claude_md = house / "CLAUDE.md"
+    claude_md.write_text("# Fixture\n\n## Process\nThe house process is `my-process.md`.\n")
+    for p, (kind, stages, _) in FIXTURE_PROJECTS.items():
+        if p == "ember":
+            continue
+        (projects_dir / p).mkdir(parents=True)
+        if kind == "local":
+            (projects_dir / p / "local-process.md").write_text(_declaration(stages))
+        elif kind == "invalid":
+            (projects_dir / p / "local-process.md").write_text(
+                "---\nstages:\n  - name: Build\n    tools: [forge]\n---\n")
+
+    conn = sqlite3.connect(db)
+    day0 = datetime.fromisoformat(FIXTURE_FIRST)
+    n_days = (datetime.fromisoformat(FIXTURE_LAST) - day0).days + 1
+    weighted = [p for p, (_, _, w) in FIXTURE_PROJECTS.items() for _ in range(w)]
+    consumers = [c for c in FIXTURE_CONSUMERS for _ in range(c[3])]
+    sessions, usage, otel, tools, grains, audit, subs = [], [], [], [], [], [], []
+    k = 0
+    for i in range(n_days):
+        day = (day0 + timedelta(days=i)).date().isoformat()
+        if day == FIXTURE_GAP_DAY:
+            continue
+        for j in range(1 + (i * 7 + 3) % 3):   # 1-3 sessions a day
+            k += 1
+            sid = f"fx{k:04d}"
+            p = weighted[(i * 5 + j * 3) % len(weighted)]
+            if day == FIXTURE_ZERO_DAY:
+                p = "atlas"
+            elif k % 150 == 0:
+                p = "-private-tmp-scratch"   # a path: never a chip
+            elif k % 120 == 0:
+                p = "gamma"                  # low volume: the chip tail
+            stored = p
+            if k == 40:
+                stored = "atlas--claude-worktrees-spike"   # one worktree session
+            sessions.append((sid, stored, day))
+            zero = day == FIXTURE_ZERO_DAY
+            for m in range(2 + k % 3):   # messages, 11:00 local onwards
+                at = f"{day}T{15 + m}:{(k * 7) % 60:02d}:00Z"
+                t = [0, 0, 0, 0] if zero else [rnd.randint(200, 4000), rnd.randint(300, 6000),
+                                              rnd.randint(1000, 30000), rnd.randint(20000, 400000)]
+                model = "claude-opus-5" if (k + m) % 3 else "claude-sonnet-5"
+                agent = "ag1" if k % 17 == 0 and m == 1 else None
+                mid = f"msg-{sid}-{m}"
+                usage.append((sid, agent, mid, at, model, *t, "v1" if day < FIXTURE_OTEL_FROM else "raw"))
+                if day >= FIXTURE_OTEL_FROM:
+                    otel.append(("api_request", sid, at, json.dumps({
+                        "model": model, "input_tokens": t[0], "output_tokens": t[1],
+                        "cache_creation_tokens": t[2], "cache_read_tokens": t[3],
+                        "duration_ms": 800 + (k * 37 + m * 11) % 9000, "session.id": sid,
+                        **({"agent_id": agent} if agent else {})})))
+                if zero or p == "gamma":   # gamma's trail stays boundaries alone
+                    continue
+                for n in range(2):   # tool calls in this message
+                    ty, c, mt, _ = consumers[(k * 3 + m * 5 + n) % len(consumers)]
+                    err = 1 if (k + m + n) % 23 == 0 and ty in ("mcp", "cli") else 0
+                    paired = (k + n) % 29 != 0
+                    name = {"mcp": f"mcp__{c}__{mt}", "cli": "Bash", "shell": "Bash",
+                            "skill": "Skill", "builtin": c}[ty]
+                    text = ("### Error\nTimeout 5000ms exceeded waiting for element" if ty == "mcp"
+                            else "Exit code 1\nerror: pathspec 'nope' did not match") if err else None
+                    tools.append((sid, f"tu-{sid}-{m}-{n}", name, at,
+                                  f"{day}T{15 + m}:{(k * 7) % 60:02d}:0{1 + n}Z" if paired else None,
+                                  mid, ty, c, mt, err if paired else None, text))
+            if k % 17 == 0:
+                subs.append((sid, "ag1", "x", 1))
+            # the trail: a stage's command three times, walking the declaration over the weeks
+            stages = FIXTURE_PROJECTS.get(p, (None, [("", "scratch")]))[1]
+            if p == "gamma":
+                grains.append((sid, "/clear", f"{day}T14:00:00Z"))
+            else:
+                name = stages[(i // 9) % len(stages)][1]
+                if p == "atlas" and i % 11 == 0:
+                    name = "tidy"   # off-script: no stage declares it
+                if p == "delta" and name == "pr-review":
+                    name = "inspect"   # Code review stays unobserved
+                grains.append((sid, "/clear", f"{day}T14:30:00Z"))   # a session boundary
+                grains += [(sid, f"/{name}", f"{day}T14:4{x}:00Z") for x in range(3)]
+            # status and entry
+            pending = backlog and day > "2026-08-27"
+            if k == 3:
+                conn.execute("INSERT INTO sessions (id, project, transcript_path, date, status)"
+                             " VALUES (?, ?, 'x', ?, 'lost')", (sid, stored, day))
+                sessions.pop()
+            elif k == 7:
+                conn.execute("INSERT INTO sessions (id, project, transcript_path, date, status)"
+                             " VALUES (?, ?, 'x', ?, 'empty')", (sid, stored, day))
+                sessions.pop()
+            elif pending:
+                pass
+            elif k % 13 == 0:
+                audit.append((sid, stored, 1, None, None))   # trivial: SKIP
+            elif k == 11:
+                audit.append((sid, stored, 0, "I'm ready to help, but I don't see a transcript.", None))
+            else:
+                n_did = 1 + k % 4
+                audit.append((sid, stored, 0, f"### Fixture work item {k} on {p}\n- **Did:**\n"
+                              + "".join(f"  - step {x + 1} of item {k}\n" for x in range(n_did))
+                              + ("- **Decided:**\n  - chose option A\n" if k % 3 else ""),
+                              1 if k % 19 == 0 else None))
+    conn.executemany("INSERT INTO sessions (id, project, transcript_path, date, status)"
+                     " VALUES (?, ?, 'x', ?, 'done')", sessions)
+    conn.executemany("INSERT INTO usage (session_id, agent_id, message_id, at, model, input_tokens,"
+                     " output_tokens, cache_creation_input_tokens, cache_read_input_tokens,"
+                     " provenance) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)", usage)
+    conn.executemany("INSERT INTO subagent_transcripts VALUES (?, ?, ?, ?)", subs)
+    conn.executemany("INSERT INTO tool_events (session_id, tool_use_id, name, at, result_at,"
+                     " message_id, consumer_type, consumer, mcp_tool, is_error, error_text)"
+                     " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)", tools)
+    # R6's league floor: one consumer at 4 all-time calls, one at 5
+    for c, n in (("four-calls", 4), ("five-calls", 5)):
+        conn.executemany("INSERT INTO tool_events (session_id, tool_use_id, name, at, result_at,"
+                         " consumer_type, consumer, is_error) VALUES (?, ?, 'Bash', ?, ?, 'cli', ?, 0)",
+                         [(sessions[-20 - x][0], f"tu-{c}-{x}", f"{sessions[-20 - x][2]}T16:00:00Z",
+                           f"{sessions[-20 - x][2]}T16:00:01Z", c) for x in range(n)])
+    conn.executemany("INSERT INTO command_grains (session_id, command, at) VALUES (?, ?, ?)", grains)
+    conn.executemany("INSERT INTO audit VALUES (?, ?, ?, ?, 'what-v1', 'fixture-model', ?)", audit)
+    conn.execute("UPDATE sessions SET status = 'pending' WHERE id NOT IN"
+                 " (SELECT session_id FROM audit) AND status = 'done'")
+    if breakage:
+        conn.execute("INSERT INTO breakage (at, tier, condition, old_version, new_version, key,"
+                     " old_share, new_share, since) VALUES ('2026-08-30T07:00:00Z', 'problem', 1,"
+                     " '9.1.0', '9.2.0', 'assistant.message.usage.fixture_key', 0.9, 0.4, '2026-08-29')")
+    # OTel beyond tokens: retries, MCP connection health, hook timing
+    for i, (sid, _, day) in enumerate(s for s in sessions if s[2] >= FIXTURE_OTEL_FROM):
+        if i % 9 == 0:
+            otel.append(("api_error", sid, f"{day}T15:30:00Z", json.dumps(
+                {"model": "claude-opus-5", "status_code": 429, "attempt": 1, "session.id": sid})))
+        if i % 40 == 0:
+            otel.append(("api_retries_exhausted", sid, f"{day}T15:31:00Z", json.dumps(
+                {"model": "claude-opus-5", "status_code": 529, "total_attempts": 11,
+                 "total_retry_duration_ms": 120000 + i, "session.id": sid})))
+        otel.append(("mcp_server_connection", sid, f"{day}T14:59:00Z", json.dumps(
+            {"server_name": "plugin:playwright" if i % 2 else "github",
+             "status": "failed" if i % 15 == 0 else "connected", "duration_ms": 20 + i % 90})))
+        if day >= FIXTURE_HOOKS_FROM:
+            otel.append(("hook_execution_complete", sid, f"{day}T18:00:00Z", json.dumps(
+                {"hook_event": ("Stop", "SessionStart", "PreToolUse")[i % 3],
+                 "total_duration_ms": 40 + i % 200})))
+    conn.executemany("INSERT INTO otel_events (event_name, session_id, timestamp, attributes)"
+                     " VALUES (?, ?, ?, ?)", otel)
+    conn.executemany("INSERT INTO sunk_cost VALUES (?, ?, ?, ?, 'p', ?)", [
+        (None, "claude-md", None, "~/.claude/CLAUDE.md", 900),
+        (None, "skill", "toolkit", "grilling", 400), ("atlas", "skill", None, "tdd", 650),
+        ("atlas", "command", None, "ship", 120), (None, "mcp", None, "playwright", 2100),
+        ("beacon", "claude-md", None, "CLAUDE.md", 300)])
+    conn.executemany("INSERT INTO project_presence (folder_identity, name, first_seen, last_seen,"
+                     " present) VALUES (NULL, ?, '2026-08-31T07:00:00Z', '2026-08-31T07:00:00Z', ?)",
+                     [(p, int(p != "ember")) for p in FIXTURE_PROJECTS])
+    # narratives: atlas valid but stale (its hash is no ledger's) with a
+    # superseded item; beacon's breaks the status-v2 contract (no Now group)
+    conn.executemany("INSERT INTO status_narrative VALUES (?, 'stale-hash', ?, 'status-v2',"
+                     " 'fixture-model', '2026-08-20T07:00:00Z')", [
+        ("atlas", json.dumps({"Standing": ["Fixture pipeline shipped (Jun 3)",
+                                           "Reader view live (Jul 9)", "Exports settled (Aug 2)"],
+                              "Superseded": ["Batch export (Jun 1) → streamed export (Jul 2)"],
+                              "Now": ["Learn, since Aug 25: retro"]})),
+        ("beacon", json.dumps({"Standing": ["Only one group"]}))])
+    conn.commit()
+    conn.close()
+    return db, projects_dir, claude_md

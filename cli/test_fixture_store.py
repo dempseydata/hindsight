@@ -1,0 +1,182 @@
+"""The synthetic fixture store (ticket #167): built by test_helpers, served
+through make_server, it holds what restyle-scenarios.md's Test data
+requirements list. Asserted at the HTTP boundary, on the pages and the
+blobs they embed."""
+import http.client
+import json
+import sqlite3
+import tempfile
+import threading
+import unittest
+import unittest.mock
+from pathlib import Path
+
+import how
+import serve
+from test_helpers import build_empty_store, build_fixture_store
+
+
+def blob(page, name):
+    start = page.index(f"const {name} = ") + len(f"const {name} = ")
+    return json.JSONDecoder().raw_decode(page, start)[0]
+
+
+class Served:
+    """A server over one built store, the house master pointed at its own."""
+
+    def __init__(self, db, projects_dir, claude_md=None):
+        self.server = serve.make_server(0, db, projects_dir)
+        self.patch = unittest.mock.patch.object(how, "USER_CLAUDE_MD", claude_md or how.USER_CLAUDE_MD)
+        self.patch.start()
+        threading.Thread(target=self.server.serve_forever, kwargs={"poll_interval": 0.01},
+                         daemon=True).start()
+
+    def get(self, path):
+        c = http.client.HTTPConnection("127.0.0.1", self.server.server_address[1])
+        c.request("GET", path)
+        r = c.getresponse()
+        body = r.read().decode()
+        c.close()
+        return r.status, body
+
+    def close(self):
+        self.patch.stop()
+        self.server.shutdown()
+        self.server.server_close()
+
+
+class FixtureStoreTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.tmp = tempfile.TemporaryDirectory()
+        cls.s = Served(*build_fixture_store(Path(cls.tmp.name)))
+        cls.what_page = cls.s.get("/what")[1]
+        cls.where_page = cls.s.get("/where")[1]
+        cls.data = blob(cls.what_page, "DATA")
+        cls.what = blob(cls.what_page, "WHAT")
+        cls.where = blob(cls.where_page, "WHERE")
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.s.close()
+        cls.tmp.cleanup()
+
+    def test_views_serve(self):
+        for path in ("/what", "/where", "/how"):
+            self.assertEqual(self.s.get(path)[0], 200, path)
+
+    def test_pending_sessions_form_a_backlog(self):
+        self.assertGreater(sum(1 for r in self.what if r.get("pend")), 0)
+
+    def test_only_the_last_days_are_pending(self):
+        conn = sqlite3.connect(Path(self.tmp.name) / "hindsight.db")
+        pending = [d for (d,) in conn.execute("SELECT date FROM sessions WHERE status = 'pending'")]
+        conn.close()
+        self.assertTrue(pending)
+        self.assertGreater(min(pending), "2026-08-27")
+
+    def test_the_default_store_has_no_open_breakage(self):
+        self.assertNotIn('<div class="breakage', self.what_page)
+
+    def test_synced_range_gives_the_90_day_window_a_whole_prior_window(self):
+        first, last = self.data["range"]
+        self.assertEqual((first, last), ("2026-03-01", "2026-08-31"))
+        self.assertEqual(self.data["synced"], "2026-08-31")
+
+    def test_a_gap_day_and_a_zero_token_day(self):
+        days = {r["d"]: r["t"] for r in self.data["days"]}
+        self.assertNotIn("2026-07-15", days)
+        self.assertNotIn("2026-07-15", {r["d"] for r in self.what})
+        self.assertEqual(days["2026-07-20"], [0, 0, 0, 0])
+
+    def test_chips_a_tail_a_hidden_project_and_a_worktree(self):
+        self.assertEqual(set(self.data["chips"]),
+                         {"atlas", "beacon", "cobalt", "delta", "ember", "fjord"})
+        self.assertEqual(self.data["tail"], 2)              # gamma and the scratch path
+        self.assertEqual(self.data["hidden"], ["ember"])
+        self.assertNotIn("atlas--claude-worktrees-spike", {r["p"] for r in self.what})
+
+    def test_status_variety_on_the_ledger(self):
+        for flag in ("lost", "empty", "skip", "raw", "sub", "adr"):
+            self.assertTrue(any(r.get(flag) for r in self.what), flag)
+
+    def test_token_source_changes_inside_the_range(self):
+        cov = self.where["cov"]
+        self.assertGreater(cov["src"]["otel"], 0)
+        self.assertGreater(cov["src"]["v1"], 0)
+        self.assertEqual(cov["otel"], "2026-04-01")
+        self.assertEqual(cov["hook"], "2026-04-15")
+
+    def test_consumers_errors_connections_latency_hooks_and_sunk_cost(self):
+        calls = {}
+        for r in self.where["tools"]:
+            calls[r["c"]] = calls.get(r["c"], 0) + r["n"]
+        self.assertEqual((calls["four-calls"], calls["five-calls"]), (4, 5))
+        self.assertGreaterEqual(len({e["c"] for e in self.where["errs"]}), 2)
+        self.assertIn("failed", {c["st"] for c in self.where["conn"]})
+        self.assertTrue(self.where["lat"])
+        self.assertTrue(self.where["retries"])
+        self.assertTrue(self.where["hooks"])
+        self.assertGreater(len({s["cat"] for s in self.where["sunk"]}), 1)
+
+    def test_how_house_master_off_script_boundaries_and_a_stale_narrative(self):
+        body = self.s.get("/how?p=atlas")[1]
+        self.assertIn("house master", body)
+        for stage in ("Ideate", "Plan", "Design", "Build", "Review", "Release", "Learn"):
+            self.assertIn(f'<b>{stage}</b><small>', body)
+        self.assertIn("off-script ×", body)
+        self.assertIn("session-boundary events excluded: /clear", body)
+        self.assertIn("<h3>Superseded</h3><ul><li>Batch export", body)
+        self.assertIn('class="stale"', body)
+
+    def test_how_local_processes(self):
+        beacon = self.s.get("/how?p=beacon")[1]
+        self.assertIn("local-process.md", beacon)
+        self.assertNotIn("<b>Review</b>", beacon)
+        self.assertNotIn("<b>Release</b>", beacon)
+        self.assertIn('<h3>Now</h3><ul><li class="none">nothing</li>', beacon)  # invalid narrative
+        self.assertIn('--stage: var(--o-stage-1)"><b>Ship</b>',
+                      self.s.get("/how?p=cobalt")[1])                        # the sixth stage cycles to the first hue
+        delta = self.s.get("/how?p=delta")[1]
+        for stage in ("REVIEW", "review"):
+            self.assertIn(f"<b>{stage}</b><small>", delta)
+        self.assertIn("<b>Code review</b><small>nothing observed", delta)
+
+    def test_how_invalid_declaration_and_no_runs(self):
+        self.assertIn("Declaration invalid", self.s.get("/how?p=fjord")[1])
+        self.assertIn("status none", self.s.get("/how?p=gamma")[1])
+
+
+class OtherStoresTest(unittest.TestCase):
+    def test_no_backlog_store(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            s = Served(*build_fixture_store(Path(tmp), backlog=False))
+            try:
+                what = blob(s.get("/what")[1], "WHAT")
+            finally:
+                s.close()
+            conn = sqlite3.connect(Path(tmp) / "hindsight.db")
+            pending = conn.execute("SELECT COUNT(*) FROM sessions WHERE status = 'pending'").fetchone()[0]
+            conn.close()
+        self.assertFalse(any(r.get("pend") for r in what))
+        self.assertEqual(pending, 0)
+
+    def test_an_opt_in_breakage_shows_its_banner(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            s = Served(*build_fixture_store(Path(tmp), breakage=True))
+            try:
+                page = s.get("/what")[1]
+            finally:
+                s.close()
+        self.assertIn('<div class="breakage problem">', page)
+        self.assertIn("present in 90% of records under 9.1.0, 40% under 9.2.0", page)
+
+    def test_empty_store_pages_render(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            s = Served(build_empty_store(Path(tmp)), tmp)
+            try:
+                for path in ("/what", "/where", "/how"):
+                    self.assertEqual(s.get(path)[0], 200, path)
+                self.assertIn("synced through never", s.get("/what")[1])
+            finally:
+                s.close()

@@ -171,31 +171,40 @@ def hidden_projects(conn):
 HEADINGS = {4: "input-side tokens disagree", 6: "transcript rewritten"}
 
 
-def breakage_banner(conn):
-    """The open breakage rows (issue #15) as one banner per row, on every
-    view — it shows wherever the operator lands. Tier-coloured with the
-    semantic roles; the acknowledge command is on the banner because that
-    is the one place the operator meets the id. Empty when none is open,
-    and on a db predating the table (read-only: only a run can add it)."""
+def breakage_rows(conn):
+    """The open breakage rows (issue #15) as data: {id, tier, condition,
+    heading, text}, oldest first; the banner's words, for the old views'
+    HTML and the shell's JSON alike. Empty when none is open, and on a db
+    predating the table (read-only: only a run can add it)."""
     if not conn.execute("SELECT 1 FROM sqlite_master"
                         " WHERE name = 'breakage'").fetchone():
-        return ""
+        return []
     rows = [dict(zip(BREAKAGE_COLS, r)) for r in conn.execute(
         f"SELECT {', '.join(BREAKAGE_COLS)} FROM breakage WHERE acknowledged_at IS NULL"
         " ORDER BY id")]
+    return [{"id": r["id"], "tier": r["tier"], "condition": r["condition"],
+             "heading": HEADINGS.get(r["condition"], "transcript shape changed"),
+             "text": f"{breakage_text(r)} · "
+             + ("capture stopped appending for this session until resolved."
+                if r["condition"] == 6 else  # the capture hook's (#84)
+                "ingest continued; rows since may be"
+                f'{" thin" if r["tier"] == "problem" else " unaffected"}.')}
+            for r in rows]
+
+
+def breakage_banner(conn):
+    """One banner per open breakage row, on every view — it shows wherever
+    the operator lands. Tier-coloured with the semantic roles; the
+    acknowledge command is on the banner because that is the one place the
+    operator meets the id."""
     # the tier as a filled badge (ADR-0030 §9): problem on the problem fill,
     # informational on the ok fill — red pairs with blue
     return "".join(
         f'<div class="breakage {r["tier"]}"><span class="o-badge'
         f' o-{"problem" if r["tier"] == "problem" else "ok"}">{r["tier"]}</span>'
-        f" <b>{HEADINGS.get(r['condition'], 'transcript shape changed')}</b> "
-        f"{html.escape(breakage_text(r))} · "
-        + ("capture stopped appending for this session until resolved. "
-           if r["condition"] == 6 else  # the capture hook's (#84)
-           "ingest continued; rows since may be"
-           f'{" thin" if r["tier"] == "problem" else " unaffected"}. ')
-        + f"<code>analyze.py acknowledge-breakage {r['id']}</code> to close</div>"
-        for r in rows)
+        f" <b>{r['heading']}</b> {html.escape(r['text'])} "
+        f"<code>analyze.py acknowledge-breakage {r['id']}</code> to close</div>"
+        for r in breakage_rows(conn))
 
 
 def header_data(conn):
@@ -915,6 +924,13 @@ def make_server(port, db_path, projects_dir=DEFAULT_PROJECTS_DIR):
                     self.send_error(404)
                     return
                 body, ctype = found
+            elif path == "/api/shell":
+                conn = open_db(db_path)
+                try:
+                    body = json.dumps({**header_data(conn), "breakage": breakage_rows(conn)}).encode()
+                finally:
+                    conn.close()
+                ctype = "application/json"
             elif view in VIEWS:
                 conn = open_db(db_path)
                 try:

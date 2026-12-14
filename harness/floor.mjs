@@ -19,8 +19,8 @@ export const FLOOR = {
 const FOLD = 900;
 const LOOPBACK = new Set(["127.0.0.1", "localhost", "[::1]"]);
 
-export async function serveFixture() {
-  const py = spawn("python3", [new URL("serve_fixture.py", import.meta.url).pathname],
+export async function serveFixture(store = "full") {
+  const py = spawn("python3", [new URL("serve_fixture.py", import.meta.url).pathname, store],
     { stdio: ["ignore", "pipe", "inherit"] });
   const [line] = await createInterface({ input: py.stdout })[Symbol.asyncIterator]().next()
     .then(r => [r.value]);

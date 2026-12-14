@@ -5,6 +5,8 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <link rel="icon" href="data:,">
     <title>hindsight</title>
+    <!-- the theme pin (ADR-0017), applied before first paint -->
+    <script>try { const p = localStorage.getItem("theme"); if (p === "light" || p === "dark") document.documentElement.dataset.theme = p } catch {}</script>
   </head>
   <body>
     <div id="root"></div>

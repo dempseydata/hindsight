@@ -9,12 +9,16 @@ Contracts: ADR-0047.
 | Ticket | Status | Commit | Rounds | Suite | Notes |
 | --- | --- | --- | --- | --- | --- |
 | #167 | built, open for human check | 3f5302e | 2 | 391 tests, 67 s | S1 calibration on the real store missed ADR-0029 (What 754/4753 vs 697/4468; Where 897/7787 vs 869/6354; How 303 vs 314); gates are fixture baselines per ADR-0047 §1 |
-| #168 | closed | (this commit) | 1 | 409 tests, 64 s | security-preflight Part 1 clean (npm audit 0); licence step adds CSS-only packages |
+| #168 | closed | bf7e830 | 1 | 409 tests, 64 s | security-preflight Part 1 clean (npm audit 0); licence step adds CSS-only packages |
+| #169 | closed | (this commit) | 1 (nits) | 416 tests, 56 s; ui-test 16 | review clean; nit round fixed the blank page when /api/shell fails and the finder's scroll |
 
 ## Owed
 - #169: S4 compares the breakage banner: build the store with `build_fixture_store(..., breakage=True)`; the measured `full` store has none, by design.
 - #170: W2 asks for at least 3 ledger rows above the fold, but the old What shows 2 on the fixture store, so the relative gate is ≥ 2 (operator asked on #165). W3 reference screenshots of the old What must be taken before the cut-over; never commit them.
 - #170: the S16 named-colour check misses capitalised names and JSX attributes (`fill="red"`), which Recharts invites; tighten it when charts land. The licence test will reject victory-vendor's compound licence once Recharts ships: judge it against the allowlist, and stop if it falls outside.
+- #171: the old page header's hide-cache-reads control (it affects Where only) is not in the new shell; the stored `hideCR` key survives write-back. Put the control on Where.
+- #172: `/app/how` returns 404 until #172 routes it, so the shell's How mode (ADR-0047 §6) is untested; cover it. The finder on How navigates to `?p=`.
+- #170, #171: UI tests live in harness/ (`npm run ui-test`, node --test with Playwright on serve_fixture.py); add each view's tests there.
 
 ## Decisions
 - #167: fixture store spans 184 days (90-day window plus its prior window) — ADR? no
@@ -26,6 +30,10 @@ Contracts: ADR-0047.
 - #168: `--radius` 8px; faces `--font`/`--mono`; series `--s1`–`--s4`; Tailwind default palette reset — ADR? no
 - #168: `/app` without a slash 404s; bundle files are found by walking cli/app/ (symlinks and traversal match nothing) — ADR? no
 - #168: CSS-only shipped packages get their licences from a Vite closeBundle step reading index.css's @imports — ADR? no
+- #169: /api/shell fields: days, range, chips, hidden, tail, sessions, synced (null on an empty store, shown as "never"), breakage [{id, tier, condition, heading, text}] — ADR? no, contract recorded here
+- #169: ported delta() returns {direction, pct} or "—" (same arithmetic, verified over 1,800 inputs); views render it — ADR? no
+- #169: finder lists shown chips only and makes the pick the sole active chip, as How's ?p= does; native <dialog>, no shadcn component — ADR? no
+- #169: the licence file drops Base UI, because nothing from it ships — ADR? no
 
 ## Blocked
 
@@ -35,3 +43,4 @@ Contracts: ADR-0047.
 - #167: floor.mjs:27 never kills the Python process if its first line is not a URL.
 - #168: the licence-step @import regex (ui/vite.config.ts:20, cli/test_ui.py:107) misses single quotes, url() and indented imports, and reads commented-out imports.
 - #168: app_file walks cli/app/ on every request; fine at this size.
+- #169: button.tsx is unused; ui/ has no type-check step (TypeScript not installed); harness/README.md doesn't list the two newest UI tests.

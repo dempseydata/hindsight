@@ -24,6 +24,14 @@ The figures come from the selectors in `FLOOR` in `floor.mjs`, keyed by the rout
 
 `python3 harness/serve_fixture.py [full|full-breakage|no-backlog|empty]` serves one of the stores on its own and prints its URL, for walking a scenario by hand. `full` has no open breakage, so the floor is measured without a transient banner; `full-breakage` is the same store with one open breakage, for walking the banner (S4).
 
+## UI tests
+
+```
+cd harness && npm ci && npm run ui-test
+```
+
+Node's own test runner (`node --test`), so no test framework is added. `filter.test.mjs` checks the filter helpers ported into the bundle (`ui/src/lib/filter.ts`) against worked examples; Node strips their types. `ui.test.mjs` drives the bundle's shell at `/app/` on the fixture stores (`full-breakage` and `empty`, each served by `serve_fixture.py`): S2, S5–S10 and the filter state carried between an old view and the shell, both ways. Rebuild the bundle first (`cd ui && npm run build`); the tests read the committed `cli/app/`. They stay outside `python3 -m unittest`.
+
 ## Baselines
 
 Captured once from the old views on the fixture store, before any view cuts over. Treat them as frozen (ADR-0047, Consequences).

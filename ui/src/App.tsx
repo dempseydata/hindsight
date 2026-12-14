@@ -1,16 +1,130 @@
-import { Button } from "@/components/ui/button"
+import { useState, useSyncExternalStore } from "react"
+import { ChartPie, EyeOff, List, Monitor, Moon, Route, Sun } from "lucide-react"
+import { Finder } from "@/components/Finder"
+import { cn } from "@/lib/utils"
+import { DATA, S, applyPreset, choose, snapshot, subscribe, toggleChip, toggleReveal } from "@/lib/filter"
 
-// An empty shell proving the stack (ticket #168); the top-bar shell is #169.
+const VIEWS = [["what", List], ["where", ChartPie], ["how", Route]] as const
+// the view, picked from the pathname (ADR-0047 §3); "app" is the bare shell
+const VIEW = location.pathname.split("/").filter(Boolean).at(-1) ?? "app"
+const seg = "rounded-md px-2 py-1 hover:text-bar-ink aria-pressed:bg-accent aria-pressed:text-on-accent"
+
+// The top-bar shell (ADR-0046 §2). How shows only the brand, the view tabs
+// and the theme pin, and its finder switches the project (ADR-0047 §6).
 export function App() {
+  useSyncExternalStore(subscribe, snapshot)
+  const filters = VIEW !== "how"
+  const shown = DATA.chips.filter(p => S.reveal || !DATA.hidden.includes(p))
   return (
-    <main className="mx-auto flex max-w-5xl flex-col gap-4 p-6">
-      <section className="flex flex-col gap-3 rounded-xl border border-line bg-panel p-6">
-        <h1 className="text-2xl font-semibold text-ink">hindsight</h1>
-        <p className="font-mono text-sm text-ink2">the restyled dashboard lands here, one view at a time</p>
-        <Button className="self-start" nativeButton={false} render={<a href="/what" />}>
-          open What
-        </Button>
-      </section>
-    </main>
+    <>
+      <header className="sticky top-2 z-10 mx-auto mt-2 flex max-w-7xl flex-wrap items-center gap-4 rounded-lg bg-bar px-4 py-2 text-sm text-bar-ink shadow-md">
+        <b className="font-semibold">hindsight</b>
+        <Tabs />
+        {filters && <Preset />}
+        <div className="ml-auto flex items-center gap-2">
+          <Finder projects={shown}
+            pick={p => filters ? choose(p) : location.assign(`?p=${encodeURIComponent(p)}`)} />
+          <ThemePin />
+        </div>
+      </header>
+      <main className="mx-auto flex max-w-7xl flex-col gap-3 px-4 py-4">
+        <p className="font-mono text-xs text-ink2">
+          {`synced through ${DATA.synced ?? "never"}${filters ? ` · ${DATA.sessions} sessions` : ""}`}
+        </p>
+        {DATA.breakage.map(b => (
+          <div key={b.id} className="rounded-lg border border-line bg-panel px-3 py-2 text-sm text-ink">
+            <span className={cn("mr-2 rounded-sm px-1.5 py-0.5 font-mono text-xs",
+              b.tier === "problem" ? "bg-problem-tint text-problem" : "border border-line bg-well text-ink2")}>
+              {b.tier}
+            </span>
+            <b>{b.heading}</b> <span>{b.text}</span>{" "}
+            <code className="font-mono text-xs">analyze.py acknowledge-breakage {b.id}</code> to close
+          </div>
+        ))}
+        {filters && <FilterStrip shown={shown} />}
+      </main>
+    </>
+  )
+}
+
+// The view tabs: links to separate routes, since reload is the refresh
+// (ADR-0008). The How link stays relative and carries the active chip.
+function Tabs() {
+  const [p] = S.active
+  return (
+    <nav aria-label="views" className="inline-flex rounded-md bg-seg p-0.5 text-bar-ink2">
+      {VIEWS.map(([v, Icon]) => (
+        <a key={v} href={v === "how" && p ? `/how?p=${encodeURIComponent(p)}` : `/${v}`}
+          aria-current={v === VIEW ? "page" : undefined}
+          className="inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 capitalize hover:text-bar-ink aria-[current=page]:bg-accent aria-[current=page]:text-on-accent">
+          <Icon className="size-4" aria-hidden />{v}
+        </a>
+      ))}
+    </nav>
+  )
+}
+
+function Preset() {
+  return (
+    <div role="group" aria-label="window" className="inline-flex items-center gap-0.5 rounded-md bg-seg p-0.5 font-mono text-xs text-bar-ink2">
+      {["7", "14", "28", "90", "all"].map(w => (
+        <button key={w} type="button" aria-pressed={S.preset === w} onClick={() => applyPreset(w)} className={seg}>{w}</button>
+      ))}
+      <button type="button" onClick={() => applyPreset("all")} className="rounded-md px-2 py-1 hover:text-bar-ink">clear</button>
+    </div>
+  )
+}
+
+// The three-state theme pin (ADR-0017): system → light → dark, kept in
+// localStorage; index.html applies it before first paint.
+function ThemePin() {
+  const root = document.documentElement
+  const [pin, setPin] = useState(root.dataset.theme ?? "system")
+  const Icon = pin === "light" ? Sun : pin === "dark" ? Moon : Monitor
+  const cycle = () => {
+    const next = pin === "system" ? "light" : pin === "light" ? "dark" : "system"
+    if (next === "system") delete root.dataset.theme
+    else root.dataset.theme = next
+    try {
+      if (next === "system") localStorage.removeItem("theme")
+      else localStorage.setItem("theme", next)
+    } catch { /* pin just won't survive the tab */ }
+    setPin(next)
+  }
+  return (
+    <button type="button" onClick={cycle}
+      className="inline-flex items-center gap-1.5 rounded-md bg-seg px-2 py-1 font-mono text-xs text-bar-ink2 hover:text-bar-ink">
+      <Icon className="size-4" aria-hidden /><span>theme: {pin}</span>
+    </button>
+  )
+}
+
+// The page header's filter strip: chips filter, never switch (ADR-0009 for hidden).
+function FilterStrip({ shown }: { shown: string[] }) {
+  const hidden = DATA.hidden.length
+  return (
+    <section className="flex flex-col gap-2 rounded-lg border border-line bg-panel px-4 py-3">
+      <div role="group" aria-label="projects" className="flex flex-wrap gap-1.5">
+        {shown.map(p => {
+          const gone = DATA.hidden.includes(p)
+          return (
+            <button key={p} type="button" aria-pressed={S.active.has(p)} onClick={() => toggleChip(p)}
+              aria-label={gone ? `${p}, hidden` : undefined} title={gone ? "workspace folder gone" : undefined}
+              className={cn("inline-flex items-center gap-1 rounded-md border border-line bg-well px-2 py-0.5 font-mono text-xs text-ink2 hover:bg-muted aria-pressed:border-accent aria-pressed:bg-accent-tint aria-pressed:text-accent",
+                gone && "border-dashed")}>
+              {gone && <EyeOff className="size-3" aria-hidden />}{p}
+            </button>
+          )
+        })}
+      </div>
+      <p className="text-xs text-ink2">
+        {`${DATA.tail} projects have no chip (scratch dirs, probes, low volume) — their data is still counted; chips filter, never switch.`}
+        {hidden > 0 && <>
+          {` · ${hidden} hidden — workspace folder gone at the last analysis run (ADR-0009): `}
+          <button type="button" aria-pressed={S.reveal} onClick={toggleReveal}
+            className="rounded-sm text-accent underline-offset-2 hover:underline">show hidden ({hidden})</button>
+        </>}
+      </p>
+    </section>
   )
 }

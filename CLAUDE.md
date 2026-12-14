@@ -65,4 +65,4 @@ The five canonical defaults, label strings equal to role names. See `docs/agents
 Single-context: root `CONTEXT.md` + `docs/adr/`. See `docs/agents/domain.md`.
 
 ## Design skills
-ADR-0007's direction stands until the restyle's direction ADR supersedes it (map #118). ADR-0044 opens the UI to React, Tailwind and shadcn/ui. A new surface runs the design flow in the house process. The dashboard is a dense tool UI, so it diverges with `/impeccable shape` and directions compared in Impeccable's Operate mode, not with `taste-skill`, whose layouts enforce one section per screen (issue #132). `impeccable` fine-tunes only after a direction is chosen.
+ADR-0046 is the direction (Slate / cobalt, the category standard), superseding ADR-0007. ADR-0044 opens the UI to React, Tailwind and shadcn/ui. A new surface runs the design flow in the house process. The dashboard is a dense tool UI, so it diverges with `/impeccable shape` and directions compared in Impeccable's Operate mode, not with `taste-skill`, whose layouts enforce one section per screen (issue #132). `impeccable` fine-tunes only after a direction is chosen.

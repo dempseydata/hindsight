@@ -1,6 +1,6 @@
 # ADR-0008: UI stack — foreground stdlib server, zero-dep vanilla UI, two refresh controls
 
-**Date:** 2026-08-24 · **Status:** accepted · **Decides:** [issue #36](../../background/tickets/036-decide-the-ui-stack.md)
+**Date:** 2026-08-24 · **Status:** accepted; §2 superseded by ADR-0044 (2026-12-13: React, Tailwind and shadcn/ui) · **Decides:** [issue #36](../../background/tickets/036-decide-the-ui-stack.md)
 
 ## Context
 
@@ -19,3 +19,4 @@ The greyboxes were statically regenerated pages; the styled product needed a ser
 - The what-view header's coverage/last-analysed line is the staleness prompt (existing honesty rule) — no freshness machinery in the server.
 - Any UI dependency, build step, or CDN fetch requires a new ADR.
 - **Amended 2026-08-30 (ticket #80):** the view CSS/JS/HTML formerly inlined as string constants in `serve.py` lives in `build/assets/` (nine files), read per request over the same seam as `tokens.css`. Byte-identical output; no change to the zero-dep rule — still no build step.
+- **Superseded in part 2026-12-13 (ADR-0044, issue #131):** §2's zero-dep vanilla UI gives way to React, Tailwind and shadcn/ui, with a committed pre-built bundle served by the same stdlib server. §1, §3 and §4 stand. Only CDN fetches still need a new ADR.

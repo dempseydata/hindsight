@@ -8,7 +8,7 @@ Local observability over Claude Code history, built for a solo, skill-heavy oper
 
 **Where — the token dashboard.** Cache economics, consumer league (skills / MCP / CLI), models and latency, reliability, and the sunk cost every session pays at start.
 
-![The where view: tokens per day with the key-figure cards and their trend sparks, then the consumer league](docs/screenshots/where.png)
+![The where view: tokens per day with the key-figure cards and their trend sparks, then the consumer league with one consumer opened on its error lines](docs/screenshots/where.png)
 
 Every error count in the league has the errors behind it. Opening a consumer's row lists them grouped by their error line, count-first, with the verbatim text and the session behind each occurrence one click away; a category chip carries its in-window error count whether it is on or off, so a switched-off category's errors are stated, never silent. An error whose transcript was pruned before capture is counted and read as *text not captured* — unknown is never zero.
 
@@ -16,9 +16,9 @@ Every error count in the league has the errors behind it. Opening a consumer's r
 
 **How — the process trail.** One project's declared process beside what actually happened: phase runs, a model-written current-state card (what stands, what was superseded, what is next, each line traceable to a run or an ADR), and the mechanical trail behind it. The project selector lists folders that exist under the workspace root today. The declared process is the project's root `local-process.md` if it has one, else the house master named under `## Process` in `~/.claude/CLAUDE.md`. Work that matches no declared stage is off-script, and it is shown rather than hidden: listed beside the stated process, tallied on every run, and forming runs of its own when nothing declared was going on.
 
-![The how view: the current-state card, the declared process beside the phase-run trail, and the off-script events listed](docs/screenshots/how.png)
+![The how view: the status card with standing, superseded and current state, the declared process beside the phase-run trail](docs/screenshots/how.png)
 
-The screenshots are taken from the synthetic fixture store the tests use (`cli/test_helpers.py`), never from real session data.
+The what, where and how screenshots are the author's own dashboard, filtered to hindsight itself, with machine paths and one private project name blacked out. The errors screenshot comes from the synthetic fixture store the tests use (`cli/test_helpers.py`).
 
 ## What it is for
 

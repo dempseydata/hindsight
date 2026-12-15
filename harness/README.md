@@ -20,7 +20,7 @@ Each route is measured four times: light and dark, each with motion on and with 
 | `offLoopback` | every request to a host other than loopback; empty is the pass |
 | `animations`, `stable` | reduced motion only: `getAnimations()` count, and whether two screenshots a second apart match (compared in memory, never written) |
 
-The bundle renders after its JSON arrives, so each measurement first waits for the view's first `FLOOR` selector. The figures come from the selectors in `FLOOR` in `floor.mjs`, keyed by the route's last path segment, so `/app/what` reads as `what`. A restyled view keeps those selectors or adds its own there.
+The bundle renders after its JSON arrives, so each measurement first waits for the view's first `FLOOR` selector. The figures come from the selectors in `FLOOR` in `floor.mjs`, keyed by the route's last path segment, so `/how?p=x` reads as `how`. A restyled view keeps those selectors or adds its own there.
 
 `python3 harness/serve_fixture.py [full|full-breakage|no-backlog|empty]` serves one of the stores on its own and prints its URL, for walking a scenario by hand. `full` has no open breakage, so the floor is measured without a transient banner; `full-breakage` is the same store with one open breakage, for walking the banner (S4).
 

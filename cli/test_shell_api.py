@@ -52,7 +52,7 @@ class ShellApiTest(unittest.TestCase):
         self.assertEqual(self.shell["sessions"], 365)
         self.assertEqual(self.shell["range"], ["2026-03-01", "2026-08-31"])
 
-    def test_carries_the_breakage_banner_as_data(self):
+    def test_carries_the_breakage_rows_as_data(self):
         """S4 (owed from #167): the banner's id, tier, heading and text, the
         same words the old banner shows."""
         # the old How's banner on this store, frozen when How cut over (#172)

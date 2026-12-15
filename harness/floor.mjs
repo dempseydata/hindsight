@@ -10,7 +10,7 @@ import { createInterface } from "node:readline";
 import { chromium } from "playwright";
 
 // Floor figures per view, keyed by the route's last path segment, so
-// /app/what reads as what. A restyled view keeps these selectors or adds its own.
+// /how?p=x reads as how. A restyled view keeps these selectors or adds its own.
 export const FLOOR = {
   what: { row: "#ledger .row" },
   where: { top: "[data-panel=league]" },   // the consumer league panel (ADR-0047 §7)

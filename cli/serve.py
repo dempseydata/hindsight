@@ -654,9 +654,10 @@ def app_file(rel):
     return None
 
 
-# Routes the bundle answers, and its JSON (ADR-0047 §3). /app/<view> was a
-# view's preview before it cut over: /what (#170), /where (#171), /how (#172).
-BUNDLE_VIEWS = ("/what", "/app/what", "/where", "/app/where", "/how", "/app/how")
+# Routes the bundle answers, and its JSON (ADR-0047 §3). The /app/<view>
+# previews retired once all three views cut over (#173); /app/ stays the
+# bundle's asset path and serves its index.html as the bare shell.
+BUNDLE_VIEWS = ("/what", "/where", "/how")
 API = {"/api/shell": lambda conn, q, _: {**header_data(conn), "breakage": breakage_rows(conn)},
        "/api/what": lambda conn, q, _: what_data(conn),
        "/api/where": lambda conn, q, _: where_data(conn),

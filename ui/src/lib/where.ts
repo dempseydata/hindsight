@@ -1,4 +1,4 @@
-// Where's data and its rules, ported from cli/assets/where.js unchanged in
+// Where's data and its rules, ported from the old Where view unchanged in
 // behaviour (ticket #171): the stat cards' prior window (ADR-0030 §8), the
 // league's all-time 5-call floor and dual lens (#48), the error groups
 // (ADR-0027), the reliability and hook panels. /api/where is where_data.

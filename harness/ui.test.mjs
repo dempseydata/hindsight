@@ -116,7 +116,7 @@ test("S7: the theme pin keeps its three states across a reload", async () => {
 });
 
 test("S9: the window preset and clear store what the old view stored", async () => {
-  // the old chrome.js's values for each control, anchored to the last synced day
+  // the old views' values for each control, anchored to the last synced day
   // (captured from the old Where before it cut over, #171)
   const last = shell.range[1], back = n => new Date(Date.parse(last) - n * 864e5).toISOString().slice(0, 10);
   const want = {
@@ -143,7 +143,7 @@ test("filter state set in an old view is active in the shell at its first render
       obs.disconnect();
     }).observe(document, { childList: true, subtree: true });
   };
-  // How writes its ?p= as the active chip and keeps the rest (the old how.js did the same)
+  // How writes its ?p= as the active chip and keeps the rest (the old How did the same)
   const { ctx, page } = await open(undefined, { init: first });
   await page.goto(`${full.url}/app/`);
   await preset(page).getByRole("button", { name: "28", exact: true }).click();

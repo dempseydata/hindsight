@@ -1,5 +1,5 @@
 // Filter state shared by every view (ADR-0028; CONTEXT.md, Filter state),
-// ported from cli/assets/chrome.js unchanged in behaviour (ticket #169): the
+// ported from the old views' filter script unchanged in behaviour (ticket #169): the
 // same sessionStorage key and shape, so a selection carries between an old
 // view and the bundle during the cut-over. The selection is a set of days; a
 // preset range applies only while the set is empty. Only the DOM syncing is
@@ -55,7 +55,7 @@ export function priorWin(first: string | null) {
   return (d: string) => d >= from && d <= to
 }
 // a rounded percent against the prior window; `—` with none or nothing in it.
-// The arithmetic of chrome.js delta(), as data in harness/baselines/deltas.json's form
+// The arithmetic of the old views' delta(), as data in harness/baselines/deltas.json's form
 export function delta(cur: number, prev: number | null | undefined) {
   if (!prev) return "—" as const
   const p = Math.round((cur - prev) / prev * 100)

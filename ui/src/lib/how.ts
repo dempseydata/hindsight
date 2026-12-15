@@ -22,7 +22,7 @@ export let HOW: HowData
 export function initHow(d: HowData) { HOW = d }
 
 // The chosen project becomes the filter's active chip (issue #10), as the old
-// how.js wrote it: ?p= replaces the stored chips, so the view a user goes back
+// How wrote it: ?p= replaces the stored chips, so the view a user goes back
 // to shows the project just looked at. Only an explicit ?p= writes.
 export function writeBack() {
   const p = new URLSearchParams(location.search).get("p")

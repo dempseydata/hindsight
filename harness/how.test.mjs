@@ -201,8 +201,8 @@ test("ADR-0047 §6: the finder on How lists the declaring projects and navigates
   await ctx.close();
 });
 
-test("/app/how is How too, and a failed /api/how says so", async () => {
-  const { ctx, page } = await open(`${full.url}/app/how?p=beacon`);
+test("/how?p= opens How, and a failed /api/how says so", async () => {
+  const { ctx, page } = await open(`${full.url}/how?p=beacon`);
   await status(page).waitFor();
   await ctx.close();
   const f = await open(undefined, { route: p => p.route("**/api/how?*", r => r.fulfill({ status: 500 })) });

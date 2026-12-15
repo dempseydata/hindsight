@@ -15,7 +15,7 @@ export const FILTERS = {
   days: { preset: null, tFrom: null, tTo: null, active: [], days: DAY_SET },
 };
 
-// "+12%", "-3%", "0%" or "—" as the old chrome.js delta() renders it
+// "+12%", "-3%", "0%" or "—" as the old views' delta() renders it
 export function parseDelta(text) {
   const m = text.match(/([+-]?\d+)%/);
   if (!m) return "—";

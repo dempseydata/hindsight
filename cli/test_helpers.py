@@ -192,7 +192,7 @@ class DbHelpers:
 # holds what restyle-scenarios.md's "Test data requirements" list. Every
 # name, figure and line below is invented; nothing is drawn from a session.
 FIXTURE_FIRST, FIXTURE_LAST = "2026-03-01", "2026-08-31"   # 184 synced days:
-# the 90-day window needs 180 for a whole prior window (chrome.js priorWin)
+# the 90-day window needs 180 for a whole prior window (priorWin, ui/src/lib/filter.ts)
 FIXTURE_OTEL_FROM = "2026-04-01"   # March is pre-capture: transcript tokens only
 FIXTURE_HOOKS_FROM = "2026-04-15"
 FIXTURE_GAP_DAY = "2026-07-15"     # inside coverage, no data at all (W14)

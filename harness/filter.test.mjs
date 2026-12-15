@@ -1,5 +1,5 @@
 // The ported filter helpers (ticket #169), through their public functions,
-// against worked examples from chrome.js's rules. Node strips the types.
+// against worked examples from the old filter's rules. Node strips the types.
 import { test, beforeEach } from "node:test";
 import assert from "node:assert/strict";
 import * as f from "../ui/src/lib/filter.ts";

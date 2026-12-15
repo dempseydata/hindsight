@@ -528,33 +528,6 @@ class ServerTest(unittest.TestCase):
         self.assertEqual(shell["chips"], ["big", "small", "pruned"])
         self.assertEqual(shell["synced"], "2026-08-06")
 
-    def test_contract_carries_grammar_tokens_and_amber_rule(self):
-        """#51 (ADR-0029 §5, §8; ADR-0030 §6): the inlined contract carries
-        the card grammar's tokens in all four theme blocks at #45's values,
-        the stat-card and card shape tokens, and the amber/caution rule. Read
-        from the contract itself since the last old view cut over (#172);
-        #173 retires the --o-* names."""
-        css = serve.TOKENS_CSS.read_text()
-        blocks = contract_blocks(css)
-        for sel, theme in CONTRACT_BLOCKS.items():
-            with self.subTest(block=sel):
-                self.assertEqual({k: blocks[sel].get(k) for k in GRAMMAR[theme]},
-                                 GRAMMAR[theme])
-        root = blocks[":root {"]
-        self.assertEqual(root["--o-stat-size"], "24px")
-        self.assertEqual(root["--o-radius-card"], "8px")
-        self.assertEqual(root["--o-radius"], "6px")
-        header = one_line(css[:css.index("*/")])
-        self.assertIn(
-            "Selection amber never carries text and appears only as a"
-            " grid-cell or column fill, or the selection rule, in a header"
-            " visual. Caution appears only as text in its -text weight, a"
-            " dashed border, or a filled badge carrying its word, never as"
-            " an unlabelled swatch. If either side breaks this, the"
-            " question reopens.", header)
-        self.assertIn("--o-stage-5", header)
-        self.assertIn("-on weight", header)
-
     def how(self, p=None):
         r, body = self.get("/api/how" + (f"?p={p}" if p is not None else ""))
         self.assertEqual((r.status, r.getheader("Content-Type")), (200, "application/json"))
@@ -647,10 +620,10 @@ class ServerTest(unittest.TestCase):
         self.assertEqual((j["project"], j["unknown"]), ("big", "nope"))
 
     def test_how_serves_the_bundle_not_server_html(self):
-        """H1 (ADR-0047 §3): /how and its preview /app/how serve the bundle's
-        index.html with the live tokens; no narrative text is in the page."""
+        """H1 (ADR-0047 §3): /how serves the bundle's index.html with the
+        live tokens; no narrative text is in the page."""
         _, app = self.get("/app/")
-        for path in ("/how", "/how?p=big", "/app/how"):
+        for path in ("/how", "/how?p=big"):
             with self.subTest(path=path):
                 r, body = self.get(path)
                 self.assertEqual((r.status, r.getheader("Content-Type")), (200, "text/html; charset=utf-8"))
@@ -679,11 +652,11 @@ class ServerTest(unittest.TestCase):
         self.assertIn("Paragraph entry", body)            # pruned is hidden, its rows are not
 
     def test_what_serves_the_bundle_not_server_html(self):
-        """#170 (W1, ADR-0047 §3): /what and its preview /app/what serve the
-        bundle's index.html with the live tokens; no ledger text is in the
-        page, so model text never reaches HTML (the old blob-escape rule)."""
+        """#170 (W1, ADR-0047 §3): /what serves the bundle's index.html with
+        the live tokens; no ledger text is in the page, so model text never
+        reaches HTML (the old blob-escape rule)."""
         _, app = self.get("/app/")
-        for path in ("/what", "/app/what"):
+        for path in ("/what",):
             with self.subTest(path=path):
                 r, body = self.get(path)
                 self.assertEqual((r.status, r.getheader("Content-Type")), (200, "text/html; charset=utf-8"))
@@ -787,10 +760,10 @@ class ServerTest(unittest.TestCase):
         self.assertNotIn('"cost', body)
 
     def test_where_serves_the_bundle_not_server_html(self):
-        """#171 (R1, ADR-0047 §3): /where and its preview /app/where serve the
-        bundle's index.html; no error text reaches the page."""
+        """#171 (R1, ADR-0047 §3): /where serves the bundle's index.html; no
+        error text reaches the page."""
         _, app = self.get("/app/")
-        for path in ("/where", "/app/where"):
+        for path in ("/where",):
             with self.subTest(path=path):
                 r, body = self.get(path)
                 self.assertEqual((r.status, r.getheader("Content-Type")), (200, "text/html; charset=utf-8"))
@@ -913,6 +886,25 @@ class ServerTest(unittest.TestCase):
     def test_unknown_path_404s(self):
         r, _ = self.get("/nope")
         self.assertEqual(r.status, 404)
+
+    def test_view_previews_retired_with_the_cut_over(self):
+        """#173 (X2, ADR-0047 §3): /app/<view> previewed a view until it cut
+        over; all three have, so the previews 404 while /app/ stays the
+        bundle's asset path and each view serves the bundle."""
+        _, app = self.get("/app/")
+        for view in ("what", "where", "how"):
+            with self.subTest(view=view):
+                self.assertEqual(self.get(f"/app/{view}")[0].status, 404)
+                self.assertEqual(self.get(f"/{view}")[1], app)
+
+    def test_server_imports_only_the_standard_library(self):
+        """#173 (X3, ADR-0044 §2): serve.py and everything it pulls in is the
+        standard library or this repo's own code; nothing installed."""
+        # -S -E: no site-packages and no PYTHONPATH, so only the standard
+        # library and cli/ itself (the working directory) can be imported
+        r = subprocess.run([sys.executable, "-S", "-E", "-c", "import serve"],
+                           cwd=Path(__file__).parent, capture_output=True, text=True)
+        self.assertEqual((r.returncode, r.stderr), (0, ""))
 
     def app_assets(self, body):
         return re.findall(r'(?:src|href)="(/app/assets/[^"]+)"', body)
@@ -1050,7 +1042,7 @@ class ServerTest(unittest.TestCase):
             writer.rollback()
             writer.close()
 
-    def test_capture_breakage_banner_says_capture_stopped(self):
+    def test_capture_breakage_row_says_capture_stopped(self):
         """Condition 6 (#84): capture, not ingest, and it stopped."""
         rows = json.loads(self.serve_once(
             "INSERT INTO breakage (at, tier, condition, source, session_id)"
@@ -1070,7 +1062,7 @@ class ServerTest(unittest.TestCase):
             " '2026-08-05', -0.06); DELETE FROM project_presence"))["breakage"]
         self.assertEqual([b["heading"] for b in rows], ["input-side tokens disagree"])
 
-    def test_breakage_banner_on_every_view_open_rows_only(self):
+    def test_breakage_rows_on_every_view_open_rows_only(self):
         """Issue #15: the open breakage row is a banner on every view, from
         the shell's JSON (#169; the page: harness ui.test.mjs); the
         acknowledged one is gone."""
@@ -1079,116 +1071,6 @@ class ServerTest(unittest.TestCase):
         self.assertIn("assistant.message.usage present in 100% of records"
                       " under 2.1.1, 12% under 2.1.2 — sessions since 2026-08-04", rows[0]["text"])
         self.assertNotIn("user.effort", json.dumps(rows))
-
-
-CONTRACT_BLOCKS = {                      # selector → theme (tokens.css)
-    ":root {": "dark",
-    ':root:not([data-theme="dark"]) {': "light",
-    ':root[data-theme="light"] {': "light",
-    ':root[data-theme="dark"] {': "dark",
-}
-# The card grammar's tokens, as judged in #45 (spec #50, ADR-0029 §5).
-GRAMMAR = {
-    "dark": {"--o-ok-fill": "#7c9bff", "--o-ok-on": "#0b0d14",
-             "--o-caution-fill": "#e3b859", "--o-caution-on": "#0b0d14",
-             "--o-problem-fill": "#f27878", "--o-problem-on": "#0b0d14",
-             "--o-neutral-fill": "#6c7491", "--o-neutral-on": "#ffffff",
-             "--o-elev-float": "0 8px 24px rgba(0, 0, 0, 0.45)",
-             "--o-wash-spark": "0.16"},
-    "light": {"--o-ok-fill": "#2f4fc9", "--o-ok-on": "#ffffff",
-              "--o-caution-fill": "#a87d08", "--o-caution-on": "#14182a",
-              "--o-problem-fill": "#c23c3c", "--o-problem-on": "#ffffff",
-              "--o-neutral-fill": "#7a829c", "--o-neutral-on": "#14182a",
-              "--o-elev-float": "0 8px 24px rgba(18, 18, 23, 0.12)",
-              "--o-wash-spark": "0.2"},
-}
-
-
-def contract_blocks(css):
-    """The contract's four theme blocks as {selector: {token: value}}."""
-    css = re.sub(r"/\*.*?\*/", "", css, flags=re.S)
-    out = {}
-    for sel in CONTRACT_BLOCKS:
-        start = css.index(sel) + len(sel)
-        body = css[start:css.index("}", start)]
-        out[sel] = dict(re.findall(r"(--o-[\w-]+):\s*([^;]+);", body))
-    return out
-
-
-def one_line(text):
-    """Contract comment text with the ` * ` gutters and wrapping removed."""
-    return " ".join(re.sub(r"\n\s*\*(?!/)", " ", text).split())
-
-
-def contrast(tokens, a, b):
-    """WCAG 2.x contrast ratio of two #rrggbb colour tokens, by name."""
-    def lum(name):
-        v = tokens[name]
-        assert re.fullmatch(r"#[0-9a-fA-F]{6}", v), \
-            f"{name}: {v} is not #rrggbb; the floor check reads nothing else"
-        c = [int(v[i:i + 2], 16) / 255 for i in (1, 3, 5)]
-        r, g, b = (x / 12.92 if x <= 0.03928 else ((x + 0.055) / 1.055) ** 2.4
-                   for x in c)
-        return 0.2126 * r + 0.7152 * g + 0.0722 * b
-    hi, lo = sorted((lum(a), lum(b)), reverse=True)
-    return (hi + 0.05) / (lo + 0.05)
-
-
-def floor_ratios(css):
-    """{(selector, role): contrast} for every -fill role in the contract,
-    each of which must have its -on partner."""
-    out = {}
-    for sel, t in contract_blocks(css).items():
-        for role in re.findall(r"--o-(\w+)-fill", " ".join(t)):
-            fill, on = f"--o-{role}-fill", f"--o-{role}-on"
-            assert on in t, f"{sel} {fill} has no {on} partner"
-            out[sel, role] = contrast(t, fill, on)
-    return out
-
-
-class ContractTest(unittest.TestCase):
-    """#51 (spec #50, ADR-0029 §5, ADR-0030 §6): the direction contract as
-    a floor check — every badge's fill/on pair is AA in both themes, and
-    each theme's two blocks agree."""
-
-    def setUp(self):
-        self.css = serve.TOKENS_CSS.read_text()
-        self.blocks = contract_blocks(self.css)
-
-    def test_fill_on_pairs_meet_aa_in_both_themes(self):
-        for key, ratio in floor_ratios(self.css).items():
-            with self.subTest(pair=key):
-                self.assertGreaterEqual(ratio, 4.5)
-
-    def test_floor_refuses_a_colour_it_cannot_read(self):
-        """Only #rrggbb is read; alpha, shorthand, functions and names fail
-        naming the token, never pass on a partial read."""
-        for bad in ("#ffffff20", "#fff", "rgba(255, 255, 255, 1)", "white",
-                    "var(--o-ink)"):
-            with self.subTest(value=bad):
-                css = self.css.replace("--o-neutral-on: #ffffff;",
-                                       f"--o-neutral-on: {bad};", 1)
-                with self.assertRaisesRegex(
-                        AssertionError, re.escape(f"--o-neutral-on: {bad}")):
-                    floor_ratios(css)
-
-    def test_floor_roles_come_from_the_contract(self):
-        """A fifth -fill role is checked, and a -fill without its -on fails."""
-        css = self.css.replace(
-            "--o-ok-fill: #7c9bff;",
-            "--o-info-fill: #000000;\n  --o-info-on: #111111;\n"
-            "  --o-ok-fill: #7c9bff;", 1)
-        self.assertLess(floor_ratios(css)[":root {", "info"], 4.5)
-        css = self.css.replace("--o-ok-on: #0b0d14;", "", 1)
-        with self.assertRaisesRegex(AssertionError,
-                                    "--o-ok-fill has no --o-ok-on"):
-            floor_ratios(css)
-
-    def test_each_themes_blocks_agree(self):
-        root, media, light, dark = self.blocks.values()
-        self.assertEqual(media, light)       # the light set, twice (ADR-0017)
-        self.assertEqual(set(dark), set(light))   # the pin restates them all
-        self.assertEqual(dark, {k: root[k] for k in dark})   # with root's values
 
 
 class GuardsTest(unittest.TestCase):

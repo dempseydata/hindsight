@@ -3,8 +3,8 @@ Contrast; ADR-0047 §4; scenarios S14, S15).
 
 `contract_failures(css)` reads design/tokens.css text and returns every
 breach, each naming the theme block and the pair or token, so a broken
-edit says what broke. The old --o-* names have their own check in
-test_serve.ContractTest until #173 retires them.
+edit says what broke. The old --o-* names retired with the last old view
+(#173); `OldNamesTest` keeps them out of the contract and the bundle.
 """
 import re
 import unittest
@@ -107,10 +107,29 @@ class TokenContractTest(unittest.TestCase):
         self.assertIn("light (:root:not([data-theme=\"dark\"])): --panel: white is not #rrggbb",
                       contract_failures(broken))
 
+    def test_each_themes_blocks_agree(self):
+        # ADR-0017: the light set twice, identical; the dark pin restates every
+        # token light sets, at :root's values (moved from the --o-* check, #173)
+        root, media, light, dark = _blocks(self.css).values()
+        self.assertEqual(media, light)
+        self.assertEqual(set(dark), set(light))
+        self.assertEqual(dark, {k: root[k] for k in dark})
+
     def test_a_missing_header_rule_fails(self):
         broken = self.css.replace("chart data ink uses the series tokens only", "", 1)
         self.assertEqual(contract_failures(broken),
                          ["header: missing floor rule 'chart data ink uses the series tokens only'"])
+
+
+class OldNamesTest(unittest.TestCase):
+    """#173: no V3 · Indigo --o-* name survives, in the contract or in any
+    file of the committed bundle the server serves."""
+
+    def test_no_old_name_in_the_contract_or_the_bundle(self):
+        files = [serve.TOKENS_CSS] + [f for f in serve.APP.rglob("*") if f.is_file()]
+        hits = [f.relative_to(serve.REPO).as_posix() for f in files
+                if "--o-" in f.read_text(errors="ignore")]
+        self.assertEqual(hits, [])
 
 
 if __name__ == "__main__":

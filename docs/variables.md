@@ -42,9 +42,9 @@ Rotation "re-install" means re-running `/hindsight:ops install`, which rewrites 
 | Re-audit / live window | `analyze.REAUDIT_SHARE`, `substrate.LIVE_WINDOW_S` | server | `0.25`; `300` s | — | — |
 | Nightly hour | `hindsight.NIGHTLY_HOUR` | server | `3` (03:00, `StartCalendarInterval`) | — | — |
 | Tuning constants | `serve.CHIP_SHARE` `0.01`; `extract.PER_MSG_CAP` `1500`, `CHUNK_CAP` `180000`; what-eval pool 4 threads, `run.py` 6, `run_v2.py` serial | server | constants | — | Display and extraction only |
-| `?p=` | `serve.py` how-view, `chrome.js` chips | client → server | URL query; an unknown project falls back to the busiest declaring one | — | Project names only |
-| `theme` | `theme.js` | client | `localStorage`; `light` / `dark`, absent = system (ADR-0017) | toggle back to system removes it | None — one word, per browser |
-| `filter` | `chrome.js`, `how.js` | client | `sessionStorage`, per tab: window preset, selected days, active chips, hide-cache-reads; dies with the tab | — | Project names only |
+| `?p=` | `serve.how_json` (`/api/how`), `ui/src/lib/how.ts` | client → server | URL query; an unknown project falls back to the busiest declaring one | — | Project names only |
+| `theme` | `ui/index.html` (read before first paint), `ui/src/App.tsx` (the pin) | client | `localStorage`; `light` / `dark`, absent = system (ADR-0017) | toggle back to system removes it | None — one word, per browser |
+| `filter` | `ui/src/lib/filter.ts`, `ui/src/lib/how.ts` | client | `sessionStorage`, per tab: window preset, selected days, active chips, hide-cache-reads; dies with the tab | — | Project names only |
 | `XDG_CONFIG_HOME` | `.githooks/pre-commit` | dev only | env; unset = `~/.config` | — | Only locates the private denylist |
 
 ## Outside the repo
@@ -85,13 +85,14 @@ the DB and its sidecars are `0600` inside a `0700` Hindsight home (`home.private
 every key in `~/.claude/settings*.json`, `~/.claude/mcp.json` and any workspace `.claude/settings.local.json`
 / `.mcp.json` as exposed and rotate — and treat the transcripts as disclosed. Redaction does not recall a copy already taken: a backup made before v13 (`hindsight.db.pre-v*` included) still holds config secrets.
 
-**Client-side bundling:** each page inlines `tokens.css`, the view's JS, and JSON blobs as `const`s
-(`<`-escaped against script breakout):
-`DATA` (per-day token totals by project, chip names, hidden list, sync date), `WHAT` (audit rows:
-session id, project, day, skip/ADR flags, and the model-written title and sections — prose derived
-from transcripts), `WHERE` (tool, lens, session, subagent, model, latency, hook, retry, MCP-connection
-rows; `errs` with the verbatim error text above; sunk-cost plugin and skill names with tokens; medians;
-coverage). The how-view is server-rendered HTML with no blob. No key, token or path constant exists to
+**Client-side bundling:** the committed bundle (`cli/app/`, built from `ui/`) is the same for every
+view and carries no data; its `index.html` gets `tokens.css` inlined per request. Data arrives as JSON:
+`/api/shell` (per-day token totals by project, chip names, hidden list, sync date, breakage rows),
+`/api/what` (audit rows: session id, project, day, skip/ADR flags, and the model-written title and
+sections — prose derived from transcripts), `/api/where` (tool, lens, session, subagent, model,
+latency, hook, retry, MCP-connection rows; `errs` with the verbatim error text above; sunk-cost plugin
+and skill names with tokens; medians; coverage), `/api/how?p=` (the chosen project's declaration,
+runs, sessions and status narrative). No key, token or path constant exists to
 bundle; `error_text` is the one served field that can carry a path or a secret. `serve.py` has no auth, so any local process that can reach `127.0.0.1:8321` can read it; a non-loopback `Host` (DNS rebinding) is refused.
 
 ## Pre-go-live checklist

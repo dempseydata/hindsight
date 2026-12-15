@@ -13,7 +13,8 @@ Contracts: ADR-0047.
 | #169 | closed | 3f61ddf | 1 (nits) | 416 tests, 56 s; ui-test 16 | review clean; nit round fixed the blank page when /api/shell fails and the finder's scroll |
 | #170 | closed | 778cab7 | 2 | 414 tests, 51 s; ui-test 33 | floor 527 / 7 rows / 1787 (baseline 754 / 2 / 2395); deltas equal; round 1 put the sparks on Recharts (#132), restored the blob-escape test and the page description; round 2 added chart.tsx to LICENSE |
 | #171 | closed | d1a7c37 | 1 | 404 tests, 47–52 s; ui-test 53 | floor league 512 / page 2214 (gate 897 / 3223); deltas equal; 91-element inventory complete; fix round added the tail-note test, fixed S2's font race and the inherited-key blank page. One unittest run in 12 errored, during the fixer's concurrent harness run, and did not recur; cause unconfirmed |
-| #172 | closed | (this commit) | 0 | 401 tests, 50 s; ui-test 61 | floor Status 184, page 5039 (gate 280; same card as HEAD's selector); review clean; all of cli/assets/ and the old HTML assembly removed, since nothing else referenced them |
+| #172 | closed | 5bb4b14 | 0 | 401 tests, 50 s; ui-test 61 | floor Status 184, page 5039 (gate 280; same card as HEAD's selector); review clean; all of cli/assets/ and the old HTML assembly removed, since nothing else referenced them |
+| #173 | closed | (this commit) | 1 (one line, orchestrator) | 400 tests, 53 s; ui-test 61 | --o-* gone; /app/<view> aliases retired; tabler licence removed; living docs describe the bundle; X3 proved in a clean copy with no node_modules; fix: permissions.md still cited what.js |
 
 ## Owed
 - #169: S4 compares the breakage banner: build the store with `build_fixture_store(..., breakage=True)`; the measured `full` store has none, by design.
@@ -25,6 +26,7 @@ Contracts: ADR-0047.
 - #173: retire /app/what (and the other /app/<view> previews), or keep them as aliases; update docs/architecture.md, flows.md and permissions.md, which still cite what.js.
 - #171, #172: fill the shell's per-view description slot with the old Where and How descriptions.
 - #173: cli/assets/ and the HTML assembly are already gone (#172), so what remains is the --o-* contract, the /app/<view> alias decision, X1–X3, and docs (architecture, flows, permissions, DESIGN.md) that still name cli/assets, what.js, where.js and chrome.js.
+- #174: DESIGN.md still names the old assets (about 70 lines, incl. a dead link to LICENSES/tabler-icons.txt); X2 covers it literally, and #174 re-derives it. CONTEXT.md already defines the six "Served UI" terms, so #174 only verifies them.
 
 ## Decisions
 - #167: fixture store spans 184 days (90-day window plus its prior window) — ADR? no
@@ -52,6 +54,9 @@ Contracts: ADR-0047.
 - #172: stage hues assigned server-side by `stage_hues` per ADR-0046 §5; /api/how field names are the implementer's — ADR? no
 - #172: hatching is a small swatch beside the text; group headings use the mono label style; /app/how kept as an alias — ADR? no
 - #172: cli/assets/ and the server-side HTML assembly retired here rather than in #173, because they had no remaining consumer — ADR? no
+- #173: X2's "the tree" read as code plus living docs; history (docs/adr, background/, ledgers, .scratch/night-shift) and the derived DESIGN.md exempt — ADR? no
+- #173: /app/<view> aliases retired (ADR-0047 §3 calls them previews until cut-over); /app/ stays as the asset path — ADR? no
+- #173: the token contract's blocks-agree check now covers every role across all four theme blocks — ADR? no
 
 ## Blocked
 
@@ -68,3 +73,4 @@ Contracts: ADR-0047.
 - #171: no React error boundary; a render throw leaves a blank page.
 - #171: one unexplained unittest error in 12 runs (ResourceWarning: unclosed file printed alongside); watch for recurrence.
 - #172: How.tsx's hatch tooltip says "not observed" on superseded items too; the escape test now only checks that no page is built on the server (the UI test is the real check); former name checked on mocked data only (no renamed project in the store).
+- #173: docs/flows.md:80 and docs/architecture.md:202 cite serve.py line numbers past the file's end (other doc line refs are stale too); `(?!o-)` in test_tokens' `_blocks` is dead; the stdlib-import test misses imports inside functions.

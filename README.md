@@ -74,4 +74,4 @@ The pieces below run in the background or on request. Where one is missing, the 
 
 ## License
 
-[MIT](LICENSE). The interface glyphs are derived from [Tabler Icons](https://tabler.io/icons) (MIT, © 2020–2026 Paweł Kuna); its licence is in [LICENSES/tabler-icons.txt](LICENSES/tabler-icons.txt).
+[MIT](LICENSE). Source copied into the repo carries its notice in [LICENSE](LICENSE); the dependencies bundled into the dashboard, the [lucide](https://lucide.dev) icons among them, carry theirs in [cli/app/THIRD-PARTY-LICENSES.md](cli/app/THIRD-PARTY-LICENSES.md).

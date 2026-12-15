@@ -1,4 +1,4 @@
-// What's data and counting rules, ported from cli/assets/what.js unchanged in
+// What's data and counting rules, ported from the old What view unchanged in
 // behaviour (ticket #170): the ledger rule (ADR-0028 §3), the trend-spark
 // gaps (ADR-0030 §7) and the prior window (ADR-0030 §8). /api/what is
 // what_data, newest day first.

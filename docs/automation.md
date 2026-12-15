@@ -35,7 +35,7 @@ A context, size or nesting limit is an ordinary failed session. Any other non-ze
 | Inputs the model may read | The extract only (`cli/extract.py`, over the parent's raw records): user and assistant text, 1,500 chars per piece, 180 K chars per part, plus `[Edit\|Write\|MultiEdit\|NotebookEdit: <path>]` markers. Dropped: tool results, `isMeta` lines, slash-command and local-command messages, subagent transcripts (ADR-0019). **No redaction:** a secret a user pasted or an assistant echoed goes to the model verbatim, with absolute file paths |
 | Steering (prompt) | `cli/prompts/what-v3.txt` — the extract fills its `{{EXTRACT}}` slot inside a `BEGIN/END TRANSCRIPT EXTRACT` block, named as data, with the output contract restated *after* it (ADR-0016). Multi-part sessions: `merge-v1.txt` over the part outputs only. Trivial-session `SKIP` is a prompt instruction, not code |
 | Hard guardrails (not prompt) | The transport flags above · model pin · self-exclusion: a transcript whose head matches `ANALYSIS_SIGS` (hindsight's own prompts) goes to `excluded_sessions`, never audited (ADR-0003) · `valid_entry` (#38): after fence-stripping the output must start with `SKIP` or `###`, else not written, not cached, session → `partial` · cache dir keyed by `PROMPT_VERSION`, so a version bump never reuses stale output · re-audit only once ≥ 25 % of the parent transcript (`REAUDIT_SHARE`, against `audited_size`) is unseen; compacted sessions never |
-| Output contract | Markdown: `### <title>` then Did / Decided / Setup-changes, or the literal `SKIP`. Parsed further only for display (`serve.py`, `what.js`) |
+| Output contract | Markdown: `### <title>` then Did / Decided / Setup-changes, or the literal `SKIP`. Parsed further only for display (`serve.py`, `ui/src/views/What.tsx`) |
 | App-owned side effects | `INSERT OR REPLACE audit(session_id, project, skip, markdown, prompt_version, model, adr_count)` — `adr_count` computed from `tool_events`, never by the model; `sessions.status` → `done`, `audited_size`; cache file under `<work dir>/what-v3/` (`$CLAUDE_PLUGIN_DATA/analysis`, else `<plugin root>/local-data/analysis`) |
 | Agent-owned | Nothing. The model proposes an entry; the app decides whether it is well-formed and records it verbatim |
 | Failure handling | Timeout, non-zero exit or gate rejection → `partial`, retried next run, **no retry bound by design** (ADR-0016) — a deterministically failing part is paid for every night. `LimitExhausted`: the session loop stops, the narrative pass is skipped, the mechanical tail still runs, everything unreached resumes next run |
@@ -100,7 +100,7 @@ uncommitted.
 
 - Can: write one markdown entry per session and one JSON narrative per project, both shape-checked.
 - Cannot: read files, run tools, reach MCP servers or the network through tools, alter transcripts, or influence which sessions are analysed next. A prompt-injection payload in a transcript can at most produce a malformed or misleading entry — malformed is rejected; misleading is what the eval sets exist to catch. It does still see the user's `~/.claude/CLAUDE.md`.
-- Rendering of model prose is HTML-escaped server-side; `what.js` re-adds `<b>`/`<code>` from escaped text only ([flows.md](flows.md) F4).
+- Model prose reaches the browser only as JSON and renders as text, never as HTML; `ui/src/views/What.tsx` makes `<b>`/`<code>` elements from text pieces only ([flows.md](flows.md) F4).
 
 ## Code vs ADR
 

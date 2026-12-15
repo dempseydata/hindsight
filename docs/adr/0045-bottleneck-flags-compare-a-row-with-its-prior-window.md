@@ -1,6 +1,6 @@
 # ADR-0045: Bottleneck flags compare a row with its prior window, under fixed floors set before the data was read
 
-**Date:** 2026-12-14 · **Status:** accepted · **Decides:** issue #147 (map #118, dashboards v2) · **Touches:** ADR-0015, ADR-0026, ADR-0027, ADR-0029 §8
+**Date:** 2026-12-14 · **Status:** accepted; §7 and its `priorWin()` consequence amended by ADR-0050 (2026-12-15: flags computed in the bundle) · **Decides:** issue #147 (map #118, dashboards v2) · **Touches:** ADR-0015, ADR-0026, ADR-0027, ADR-0029 §8
 
 ## Context
 
@@ -48,6 +48,6 @@ ADR-0026 rejected setting floors after seeing the result. The thresholds below w
 ## Consequences
 
 - One build ticket, blocked by the restyle build, so the flags are styled once in the new caution form.
-- `where_data` grows the prior window and the flag fields. `chrome.js` loses `priorWin()` and `delta()`'s own arithmetic.
+- ~~`where_data` grows the prior window and the flag fields. `chrome.js` loses `priorWin()` and `delta()`'s own arithmetic.~~ Superseded by ADR-0050: the flags are computed in the bundle, and `priorWin()` stays as the one prior-window definition.
 - The insight strip from the direction ADR gains its first content and its *no baseline* state.
 - The MCP server's tools (ADR-0043, issue #125) do not gain flags. Whether they share the query layer stays open on the map.

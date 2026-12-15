@@ -982,11 +982,11 @@ class DeriverTest(DbHelpers, unittest.TestCase):
         conn = sqlite3.connect(self.db)  # writable: the test flips provenance
         conn.create_function("project_of", 1, serve.how.parent_project)  # as open_db does
         try:
-            # What and Where are the bundle's (#170, #171): their data is
-            # /api/what's what_data and /api/where's where_data
+            # the views are the bundle's (#170-#172): their data is /api/what's
+            # what_data, /api/where's where_data and /api/how's how_json
             pages = lambda: [json.dumps(serve.where_data(conn)),  # noqa: E731
                              json.dumps(serve.what_data(conn)),
-                             serve.render("how", conn, "p=proj-a", self.base / "repos")]
+                             json.dumps(serve.how_json(conn, "proj-a", self.base / "repos"))]
             # the token source count behind Where's coverage line is the one thing
             # usage provenance may change (#90): every number else is equal
             label = lambda ps: [re.sub(r'"src": \{[^}]*\}', "", p) for p in ps]  # noqa: E731

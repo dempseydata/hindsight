@@ -79,7 +79,6 @@ class FixtureStoreTest(unittest.TestCase):
 
     def test_the_default_store_has_no_open_breakage(self):
         self.assertEqual(self.data["breakage"], [])
-        self.assertNotIn('<div class="breakage', self.s.get("/how")[1])
 
     def test_synced_range_gives_the_90_day_window_a_whole_prior_window(self):
         first, last = self.data["range"]
@@ -122,32 +121,44 @@ class FixtureStoreTest(unittest.TestCase):
         self.assertTrue(self.where["hooks"])
         self.assertGreater(len({s["cat"] for s in self.where["sunk"]}), 1)
 
+    def how(self, p):
+        status, body = self.s.get(f"/api/how?p={p}")
+        self.assertEqual(status, 200)
+        return json.loads(body)
+
     def test_how_house_master_off_script_boundaries_and_a_stale_narrative(self):
-        body = self.s.get("/how?p=atlas")[1]
-        self.assertIn("house master", body)
-        for stage in ("Ideate", "Plan", "Design", "Build", "Review", "Release", "Learn"):
-            self.assertIn(f'<b>{stage}</b><small>', body)
-        self.assertIn("off-script ×", body)
-        self.assertIn("session-boundary events excluded: /clear", body)
-        self.assertIn("<h3>Superseded</h3><ul><li>Batch export", body)
-        self.assertIn('class="stale"', body)
+        j = self.how("atlas")
+        self.assertTrue(j["declaration"]["source"].startswith("house master "))
+        self.assertEqual([(s["name"], s["hue"]) for s in j["stages"]], [
+            ("Ideate", "stage-1"), ("Plan", "stage-2"), ("Design", "stage-3"), ("Build", "stage-4"),
+            ("Review", "stage-review"), ("Release", "stage-release"), ("Learn", "stage-5")])
+        self.assertTrue(all(s["count"] for s in j["stages"]))
+        off = {r["hue"] for r in j["runs"] if r["stage"] == "off-script"}
+        self.assertEqual(off, {"stage-off"})                      # H4: off-script marks
+        self.assertEqual(list(j["boundaries"]), ["/clear"])
+        nar = j["narrative"]
+        self.assertEqual(dict(nar["groups"])["Superseded"], ["Batch export (Jun 1) → streamed export (Jul 2)"])
+        self.assertTrue(nar["stale"])
 
     def test_how_local_processes(self):
-        beacon = self.s.get("/how?p=beacon")[1]
-        self.assertIn("local-process.md", beacon)
-        self.assertNotIn("<b>Review</b>", beacon)
-        self.assertNotIn("<b>Release</b>", beacon)
-        self.assertIn('<h3>Now</h3><ul><li class="none">nothing</li>', beacon)  # invalid narrative
-        self.assertIn('--stage: var(--o-stage-1)"><b>Ship</b>',
-                      self.s.get("/how?p=cobalt")[1])                        # the sixth stage cycles to the first hue
-        delta = self.s.get("/how?p=delta")[1]
-        for stage in ("REVIEW", "review"):
-            self.assertIn(f"<b>{stage}</b><small>", delta)
-        self.assertIn("<b>Code review</b><small>nothing observed", delta)
+        beacon = self.how("beacon")
+        self.assertEqual(beacon["declaration"]["source"], "local-process.md")
+        self.assertEqual([s["hue"] for s in beacon["stages"]], ["stage-1", "stage-2", "stage-3", "stage-4"])
+        self.assertEqual(dict(beacon["narrative"]["groups"])["Now"], [])     # invalid narrative: nothing
+        cobalt = {s["name"]: s["hue"] for s in self.how("cobalt")["stages"]}
+        self.assertEqual((cobalt["Ship"], cobalt["Reflect"]), ("stage-1", "stage-3"))   # the ramp cycles
+        delta = {s["name"]: (s["hue"], s["count"]) for s in self.how("delta")["stages"]}
+        self.assertEqual(delta["REVIEW"][0], "stage-review")
+        self.assertEqual(delta["review"][0], "stage-review")
+        self.assertEqual(delta["Code review"], ("stage-3", 0))              # nothing observed
 
     def test_how_invalid_declaration_and_no_runs(self):
-        self.assertIn("Declaration invalid", self.s.get("/how?p=fjord")[1])
-        self.assertIn("status none", self.s.get("/how?p=gamma")[1])
+        fjord = self.how("fjord")
+        self.assertEqual(fjord["declaration"]["state"], "invalid")
+        self.assertEqual({t["hue"] for t in fjord["trail_sessions"]}, {"stage-off"})   # unbucketed marks
+        gamma = self.how("gamma")
+        self.assertEqual((gamma["runs"], gamma["narrative"]), ([], None))
+        self.assertEqual(self.how("")["projects"], ["atlas", "beacon", "cobalt", "delta", "fjord", "gamma"])
 
 
 class OtherStoresTest(unittest.TestCase):
@@ -168,11 +179,11 @@ class OtherStoresTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             s = Served(*build_fixture_store(Path(tmp), breakage=True))
             try:
-                page = s.get("/how")[1]
+                rows = json.loads(s.get("/api/shell")[1])["breakage"]
             finally:
                 s.close()
-        self.assertIn('<div class="breakage problem">', page)
-        self.assertIn("present in 90% of records under 9.1.0, 40% under 9.2.0", page)
+        self.assertEqual([b["tier"] for b in rows], ["problem"])
+        self.assertIn("present in 90% of records under 9.1.0, 40% under 9.2.0", rows[0]["text"])
 
     def test_empty_store_pages_render(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -180,7 +191,6 @@ class OtherStoresTest(unittest.TestCase):
             try:
                 for path in ("/what", "/where", "/how"):
                     self.assertEqual(s.get(path)[0], 200, path)
-                self.assertIn("synced through never", s.get("/how")[1])
                 self.assertIsNone(json.loads(s.get("/api/shell")[1])["synced"])
             finally:
                 s.close()

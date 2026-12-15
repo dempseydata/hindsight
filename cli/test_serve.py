@@ -295,6 +295,32 @@ class ParseEntryTest(unittest.TestCase):
         self.assertIsNone(serve.parse_entry(None))
 
 
+class StageHueTest(unittest.TestCase):
+    """H4 (ADR-0046 §5): Review and Release by whole name, ignoring case;
+    every other declared stage the ramp in declared order, skipping those
+    two and cycling past five. Off-script and unbucketed marks take stage-off:
+    ServerTest's How JSON tests."""
+
+    def hues(self, *names):
+        return [serve.stage_hues(names)[n] for n in names]
+
+    def test_the_house_process(self):
+        self.assertEqual(self.hues("Ideate", "Plan", "Design", "Build", "Review", "Release", "Learn"),
+                         ["stage-1", "stage-2", "stage-3", "stage-4", "stage-review", "stage-release", "stage-5"])
+
+    def test_neither_review_nor_release(self):
+        self.assertEqual(self.hues("Ideate", "Plan", "Build", "Learn"),
+                         ["stage-1", "stage-2", "stage-3", "stage-4"])
+
+    def test_more_than_five_other_stages_cycle(self):
+        self.assertEqual(self.hues(*"ABCDEFG"), ["stage-1", "stage-2", "stage-3", "stage-4", "stage-5",
+                                                 "stage-1", "stage-2"])
+
+    def test_whole_name_ignoring_case(self):
+        self.assertEqual(self.hues("Plan", "REVIEW", "review", "Code review", "RELEASE", "Pre-release"),
+                         ["stage-1", "stage-review", "stage-review", "stage-2", "stage-release", "stage-3"])
+
+
 class QuietHowTest(unittest.TestCase):
     """#55 (story 33): a declaring project whose trail is only a session
     boundary has no phase runs — its own tiny DB, so the shared fixture's
@@ -316,11 +342,13 @@ class QuietHowTest(unittest.TestCase):
             self.port = self.server.server_address[1]
             threading.Thread(target=self.server.serve_forever, kwargs={"poll_interval": 0.01}, daemon=True).start()
             try:
-                _, body = ServerTest.get(self, "/how?p=quiet")
+                _, body = ServerTest.get(self, "/api/how?p=quiet")
             finally:
                 self.server.shutdown()
                 self.server.server_close()
-        self.assertIn('<div class="o-stage-panel status none"><h2>', body)
+        j = json.loads(body)   # H2: no runs, no narrative: the page dashes Status
+        self.assertEqual((j["project"], j["runs"], j["narrative"]), ("quiet", [], None))
+        self.assertEqual(j["boundaries"], {"/clear": 1})
 
 
 class WorktreeFoldTest(unittest.TestCase):
@@ -439,7 +467,7 @@ class ServerTest(unittest.TestCase):
         # DNS rebinding: the views are the whole store, readable same-origin by a rebound page.
         c = http.client.HTTPConnection("127.0.0.1", self.port)
         try:
-            for path in ("/what", "/api/what"):
+            for path in ("/what", "/api/what", "/how", "/api/how"):
                 c.request("GET", path, headers={"Host": f"attacker.example:{self.port}"})
                 r = c.getresponse()
                 self.assertEqual(r.status, 403, path)
@@ -494,58 +522,48 @@ class ServerTest(unittest.TestCase):
 
     def test_views_render_chrome(self):
         """The chips (the session-leg one included, never a scratch path)
-        and the synced line are the shell's JSON since What and Where cut
-        over (#169, #171); How's old page still inlines the tokens."""
+        and the synced line are the shell's JSON since the views cut over
+        (#169, #171, #172); the shell renders them (harness ui.test.mjs)."""
         shell = json.loads(self.get("/api/shell")[1])
         self.assertEqual(shell["chips"], ["big", "small", "pruned"])
         self.assertEqual(shell["synced"], "2026-08-06")
-        r, body = self.get("/how")
-        self.assertEqual(r.status, 200)
-        self.assertIn("--o-bg", body)            # tokens.css inlined
-        self.assertIn("synced through 2026-08-06", body)
-
-    def test_theme_toggle_in_shared_chrome(self):
-        """#83 (ADR-0017): three-state theme pin — the toggle button and the
-        pre-paint pin script render in every view; the light token set rides
-        in the inlined contract behind the media guard and the pin blocks."""
-        for view in OLD_VIEWS:
-            _, body = self.get(f"/{view}")
-            self.assertIn('<button id="theme"></button>', body)
-            self.assertIn('localStorage.getItem("theme")', body)
-            self.assertIn("prefers-color-scheme: light", body)
-            self.assertIn(':root[data-theme="light"]', body)
-            self.assertIn(':root[data-theme="dark"]', body)
 
     def test_contract_carries_grammar_tokens_and_amber_rule(self):
         """#51 (ADR-0029 §5, §8; ADR-0030 §6): the inlined contract carries
         the card grammar's tokens in all four theme blocks at #45's values,
-        the stat-card and card shape tokens, and the amber/caution rule."""
-        for view in OLD_VIEWS:
-            _, body = self.get(f"/{view}")
-            css = body[body.index("<style>"):]
-            blocks = contract_blocks(css)
-            for sel, theme in CONTRACT_BLOCKS.items():
-                with self.subTest(view=view, block=sel):
-                    self.assertEqual({k: blocks[sel].get(k) for k in GRAMMAR[theme]},
-                                     GRAMMAR[theme])
-            root = blocks[":root {"]
-            self.assertEqual(root["--o-stat-size"], "24px")
-            self.assertEqual(root["--o-radius-card"], "8px")
-            self.assertEqual(root["--o-radius"], "6px")
-            header = one_line(css[:css.index("*/")])
-            self.assertIn(
-                "Selection amber never carries text and appears only as a"
-                " grid-cell or column fill, or the selection rule, in a header"
-                " visual. Caution appears only as text in its -text weight, a"
-                " dashed border, or a filled badge carrying its word, never as"
-                " an unlabelled swatch. If either side breaks this, the"
-                " question reopens.", header)
-            self.assertIn("--o-stage-5", header)
-            self.assertIn("-on weight", header)
+        the stat-card and card shape tokens, and the amber/caution rule. Read
+        from the contract itself since the last old view cut over (#172);
+        #173 retires the --o-* names."""
+        css = serve.TOKENS_CSS.read_text()
+        blocks = contract_blocks(css)
+        for sel, theme in CONTRACT_BLOCKS.items():
+            with self.subTest(block=sel):
+                self.assertEqual({k: blocks[sel].get(k) for k in GRAMMAR[theme]},
+                                 GRAMMAR[theme])
+        root = blocks[":root {"]
+        self.assertEqual(root["--o-stat-size"], "24px")
+        self.assertEqual(root["--o-radius-card"], "8px")
+        self.assertEqual(root["--o-radius"], "6px")
+        header = one_line(css[:css.index("*/")])
+        self.assertIn(
+            "Selection amber never carries text and appears only as a"
+            " grid-cell or column fill, or the selection rule, in a header"
+            " visual. Caution appears only as text in its -text weight, a"
+            " dashed border, or a filled badge carrying its word, never as"
+            " an unlabelled swatch. If either side breaks this, the"
+            " question reopens.", header)
+        self.assertIn("--o-stage-5", header)
+        self.assertIn("-on weight", header)
 
-    def test_how_view_renders_the_three_current_state_groups(self):
-        """#96, ADR-0035: a status-v2 card renders Standing / Superseded /
-        Now, in that order, the Superseded line as written."""
+    def how(self, p=None):
+        r, body = self.get("/api/how" + (f"?p={p}" if p is not None else ""))
+        self.assertEqual((r.status, r.getheader("Content-Type")), (200, "application/json"))
+        return json.loads(body)
+
+    def test_how_json_renders_the_three_current_state_groups(self):
+        """#96, ADR-0035: a status-v2 narrative's groups are Standing /
+        Superseded / Now, in that order, the Superseded line as written
+        (was the old page's <h3> order, #172)."""
         conn = sqlite3.connect(self.db)
         old = conn.execute("SELECT narrative, prompt_version FROM status_narrative"
                            " WHERE project='big'").fetchone()
@@ -562,110 +580,82 @@ class ServerTest(unittest.TestCase):
             conn.commit()
             conn.close()
         self.addCleanup(restore)
-        body = self.get("/how?p=big")[1]
-        heads = [body.index(f"<h3>{g}</h3>") for g in ("Standing", "Superseded", "Now")]
-        self.assertEqual(heads, sorted(heads))
-        self.assertNotIn("<h3>Built</h3>", body)
-        self.assertIn("Grill widget plan (Aug 1) → widget shipped (Aug 3)", body)
+        groups = self.how("big")["narrative"]["groups"]
+        self.assertEqual([g for g, _ in groups], ["Standing", "Superseded", "Now"])
+        self.assertEqual(dict(groups)["Superseded"], ["Grill widget plan (Aug 1) → widget shipped (Aug 3)"])
 
-    def test_how_view_valid_stale_narrative(self):
-        r, body = self.get("/how")                 # default: busiest declaring
-        self.assertEqual(r.status, 200)
-        self.assertIn('aria-current=page>big</a>', body)
-        self.assertIn('href="/how?p=small"', body)
-        self.assertNotIn("?p=pruned", body)        # undeclared: no view
-        self.assertIn("Widget shipped", body)      # narrative shown...
-        self.assertIn("stale", body)               # ...but marked stale
-        self.assertIn("<b>off-script</b> since 2026-08-04 · 3 runs", body)
-        self.assertIn("Ideate ×1 · Build ×1 · off-script ×1</p>", body)
-        # stage hue on both sides, current run badged (ticket #71); the
-        # off-script run carries no --stage, so it wears the off hue (#17)
-        # runs are headerless cards (#55, #44), the now marker a filled ok badge
-        self.assertIn('class="o-card run"><div class="o-card-body"><div class="who">'
-                      '<b>off-script<span class="o-badge o-ok">now</span>', body)
-        self.assertIn('class="o-card run" style="--stage: var(--o-stage-2)">'
-                      '<div class="o-card-body"><div class="who"><b>Build</b>', body)
-        self.assertIn('class="o-stage-panel stage" style="--stage: var(--o-stage-2)"><b>Build', body)
-        self.assertIn("write .claude/skills/x/SKILL.md ×1", body)   # still in the aside's list
-        self.assertNotIn('class="o-stage-panel stage"><b>off-script', body)  # never a stated stage
-        self.assertNotIn('class="panel', body)
-        self.assertIn("used: grilling, implement", body)
-        self.assertIn("Stated process", body)
-        # the source line beside the stated-process panel (#94, ADR-0032)
-        self.assertIn('Stated process</h2><p class="note">process: <code>local-process.md</code></p>',
-                      body)
-        self.assertNotIn('id="chart"', body)       # no shared filter chrome
-        self.assertNotIn("const DATA", body)       # no filter data blob (#83:
-        # the theme pin script is shared chrome and does render here)
+    def test_how_json_valid_stale_narrative(self):
+        """H1: the default is the busiest declaring project; the selector
+        lists declaring projects only; a status-v1 narrative reads in its own
+        groups, marked stale; the mechanical status, runs and aside follow."""
+        j = self.how()
+        self.assertEqual((j["project"], j["unknown"]), ("big", None))
+        self.assertEqual(j["projects"], ["big", "small"])       # pruned declares none: no view
+        nar = j["narrative"]
+        self.assertEqual([g for g, _ in nar["groups"]], ["Built", "Reversed", "Now"])
+        self.assertEqual(dict(nar["groups"])["Built"], ["Widget shipped — Aug 1"])
+        self.assertTrue(nar["stale"])
+        self.assertEqual((nar["written"], nar["model"]), ("2026-08-04", "test-model"))
+        runs = j["runs"]
+        self.assertEqual([(r["stage"], r["hue"]) for r in runs],
+                         [("Ideate", "stage-1"), ("Build", "stage-2"), ("off-script", "stage-off")])
+        self.assertEqual((runs[-1]["start"], len(runs)), ("2026-08-04", 3))
+        self.assertEqual(runs[1]["names"], ["grilling", "implement"])
+        self.assertEqual(j["tally"], {"sessions": 4, "trail": 12, "days": 3,
+                                      "span": ["2026-08-01", "2026-08-04"]})
+        self.assertEqual(j["declaration"]["source"], "local-process.md")
+        self.assertEqual([(s["name"], s["hue"], s["count"]) for s in j["stages"]],
+                         [("Ideate", "stage-1", 3), ("Build", "stage-2", 4)])
+        self.assertNotIn("off-script", [s["name"] for s in j["stages"]])   # never a stated stage
+        self.assertIn({"kind": "write", "name": ".claude/skills/x/SKILL.md", "count": 1}, j["off_script"])
 
-    def test_how_chassis_off_script_card_and_stage_hues(self):
-        """#55 (ADR-0029 §4, #44): Status and the stated-process aside are
-        stage panels (6px, a 3px stage-hue rule, dashed when nothing is
-        observed), runs and off-script are cards; the section titles carry
-        #47's glyphs; off-script's list is collapsed behind `show list`,
-        its exclusion note visible. Stage hues are non-text marks only
-        (ADR-0007, #71 amendment): every declaration using one is a border."""
-        _, body = self.get("/how?p=big")
-        self.assertIn('<div class="o-stage-panel status"><h2>'
-                      '<span data-icon="clock" aria-hidden="true"></span>Status</h2>', body)
-        self.assertIn('<h2><span data-icon="list-check" aria-hidden="true"></span>'
-                      "Stated process</h2>", body)
-        self.assertIn('<div class="o-card"><div class="o-card-head"><div>'
-                      '<h2 class="o-card-title"><span data-icon="route-slash" aria-hidden="true">'
-                      '</span>Off-script</h2><p class="o-card-sub">4 events · 4 distinct</p>'
-                      '</div></div><div class="o-card-body">', body)
-        off = body[body.index("Off-script</h2>"):]
-        self.assertLess(off.index('<p class="mk">'), off.index("<details><summary>show list</summary>"))
-        self.assertNotIn("<details open", off)
-        css = body[body.index("<style>"):body.index("</style>")]
-        self.assertRegex(css, r"\.o-stage-panel \{[^}]*border-radius: var\(--o-radius\);"
-                              r"[^}]*box-shadow: var\(--o-elev\);")
-        self.assertRegex(css, r"\.o-stage-panel \{[^}]*"
-                              r"border-left: 3px solid var\(--stage, var\(--o-stage-off\)\);")
-        self.assertRegex(css, r"\.o-stage-panel\.none \{[^}]*border-style: dashed;")
-        self.assertRegex(css, r"#how \.run \{[^}]*"
-                              r"border-left: 3px solid var\(--stage, var\(--o-stage-off\)\);")
-        uses = re.findall(r"([\w-]+)\s*:[^;{}]*var\(--(?:o-)?stage", css)
-        self.assertTrue(uses)
-        for prop in uses:
-            self.assertTrue(prop.startswith("border"), prop)
-        _, small = self.get("/how?p=small")
-        self.assertIn('<div class="warn">', small)
-        self.assertRegex(small, r"#how \.warn \{[^}]*border: 1px dashed var\(--o-caution\);")
+    def test_how_json_off_script_and_boundaries(self):
+        """#55, #70: off-script's events and distinct names, the session
+        boundaries set aside with their counts (the page collapses the list)."""
+        j = self.how("big")
+        self.assertEqual((sum(o["count"] for o in j["off_script"]), len(j["off_script"])), (4, 4))
+        self.assertEqual(j["boundaries"], {"/clear": 1})
 
-    def test_former_name_on_how_page_body_and_nowhere_else(self):
-        """Ticket #6 / ADR-0018: the how-view's page body says "formerly
-        old-big" under the selector for the renamed project; the write under
-        the old root is a trail event named relative to the root, so the
-        former name appears in that note line only. A never-renamed project has no such line,
-        and the ledger, chips and where-view render no former name."""
-        _, body = self.get("/how?p=big")
-        self.assertIn("formerly old-big", body)
+    def test_former_name_on_how_and_nowhere_else(self):
+        """Ticket #6 / ADR-0018: How's JSON names the former name once, for
+        the page body's "formerly" line; the write under the old root is a
+        trail event named relative to the root. Never renamed: none; the
+        other views carry no former name."""
+        body = self.get("/api/how?p=big")[1]
+        self.assertEqual(json.loads(body)["former"], ["old-big"])
         self.assertEqual(body.count("old-big"), 1)
-        self.assertIn("write notes.md ×1", body)   # under the former root
-        _, body = self.get("/how?p=small")
-        self.assertNotIn("formerly", body)
-        for view in ("what", "where", "api/what", "api/where", "api/shell"):
+        self.assertIn({"kind": "write", "name": "notes.md", "count": 1}, json.loads(body)["off_script"])
+        self.assertEqual(self.how("small")["former"], [])
+        for view in ("what", "where", "how", "api/what", "api/where", "api/shell"):
             _, body = self.get(f"/{view}")
             self.assertNotIn("old-big", body)
             self.assertNotIn("formerly", body)
 
-    def test_how_view_invalid_and_unknown(self):
-        _, body = self.get("/how?p=small")
-        self.assertIn("Declaration invalid", body)
-        self.assertIn("line 4: unknown key `cmds`", body)
-        self.assertIn('</div><p class="note">process: <code>local-process.md</code></p>', body)
-        self.assertIn("unbucketed", body)
-        self.assertIn("used: implement", body)     # trail still shown
-        # the unbucketed lane takes the run's card, in the off hue (#55)
-        self.assertIn('<div class="o-card run"><div class="o-card-body"><div class="who">', body)
-        self.assertIn('<div class="warn"><b>', body)  # the dashed box, not a card
-        self.assertNotIn("Status", body)
-        self.assertNotIn('class="o-stage-panel', body)
-        _, body = self.get("/how?p=nope")
-        self.assertIn('aria-current=page>big</a>', body)  # falls back
-        self.assertIn("nope declares no process", body)
-        self.assertIn("active days", body)              # tally on invalid too
+    def test_how_json_invalid_and_unknown(self):
+        """H2: an invalid declaration carries its error, its source and the
+        unbucketed trail by session, newest first, with no runs and no
+        narrative; an unknown project says so and falls back to the busiest."""
+        j = self.how("small")
+        self.assertEqual(j["declaration"]["state"], "invalid")
+        self.assertEqual(j["declaration"]["error"], "line 4: unknown key `cmds` (allowed: commands, skills, paths)")
+        self.assertEqual(j["declaration"]["source"], "local-process.md")
+        self.assertEqual(j["trail_sessions"], [{"day": "2026-08-02", "events": 2, "title": None, "hue": "stage-off",
+                                              "names": ["implement", "foo"]}])
+        self.assertEqual((j["runs"], j["narrative"], j["stages"]), ([], None, []))
+        self.assertEqual(j["tally"]["days"], 2)     # the tally on invalid too
+        j = self.how("nope")
+        self.assertEqual((j["project"], j["unknown"]), ("big", "nope"))
+
+    def test_how_serves_the_bundle_not_server_html(self):
+        """H1 (ADR-0047 §3): /how and its preview /app/how serve the bundle's
+        index.html with the live tokens; no narrative text is in the page."""
+        _, app = self.get("/app/")
+        for path in ("/how", "/how?p=big", "/app/how"):
+            with self.subTest(path=path):
+                r, body = self.get(path)
+                self.assertEqual((r.status, r.getheader("Content-Type")), (200, "text/html; charset=utf-8"))
+                self.assertEqual(body, app)
+                self.assertNotIn("Widget shipped", body)
 
     def test_what_json_is_what_data(self):
         """#170 (W1): /api/what serves what_data as JSON — the ledger rows the
@@ -748,9 +738,8 @@ class ServerTest(unittest.TestCase):
 
     def test_model_text_cannot_open_a_script_comment(self):
         """Model text holding `<!--<script>` never reaches a page raw (handover
-        preflight, #57). Where's error text now rides /api/where as JSON and
-        never enters /where's HTML; How, the last server-assembled page,
-        escapes a narrative holding it."""
+        preflight, #57). Where's error text and How's narrative ride their
+        JSON and never enter a page's HTML: no view is server-assembled (#172)."""
         with tempfile.TemporaryDirectory() as tmp:
             db = Path(tmp) / "hindsight.db"
             fixture_db(db)
@@ -770,7 +759,7 @@ class ServerTest(unittest.TestCase):
             threading.Thread(target=server.serve_forever, kwargs={"poll_interval": 0.01}, daemon=True).start()
             try:
                 bodies = {}
-                for path in ("/where", "/api/where", "/how?p=big"):
+                for path in ("/where", "/api/where", "/how?p=big", "/api/how?p=big"):
                     c = http.client.HTTPConnection("127.0.0.1", server.server_address[1])
                     c.request("GET", path)
                     bodies[path] = c.getresponse().read().decode()
@@ -780,8 +769,8 @@ class ServerTest(unittest.TestCase):
                 server.server_close()
         self.assertNotIn("oops", bodies["/where"])
         self.assertIn("oops <!--<script>", [e.get("t") for e in json.loads(bodies["/api/where"])["errs"]])
-        self.assertNotIn("<!--<script>", bodies["/how?p=big"])
-        self.assertIn("oops &lt;!--&lt;script&gt;", bodies["/how?p=big"])
+        self.assertNotIn("oops", bodies["/how?p=big"])
+        self.assertIn("oops <!--<script>", dict(json.loads(bodies["/api/how?p=big"])["narrative"]["groups"])["Now"])
 
     def test_where_json_is_where_data(self):
         """#171 (R1): /api/where serves where_data as JSON, the blob the old
@@ -1016,7 +1005,7 @@ class ServerTest(unittest.TestCase):
         for drop in ("DELETE FROM project_presence", "DROP TABLE project_presence"):
             self.assertEqual(json.loads(self.serve_once(drop, "/api/shell"))["hidden"], [])
 
-    def serve_once(self, sql, path="/how"):
+    def serve_once(self, sql, path="/api/shell"):
         with tempfile.TemporaryDirectory() as tmp:
             db = Path(tmp) / "h.db"
             fixture_db(db)
@@ -1035,16 +1024,6 @@ class ServerTest(unittest.TestCase):
                 server.shutdown()
                 server.server_close()
         return body
-
-    def test_filter_state_rides_session_storage_across_views(self):
-        """Issue #10: chips, window, preset and the reveal state are saved
-        per tab on every change and restored before the first render, so a
-        what ↔ where switch keeps the filter. On restore a hidden project's
-        chip comes back active only with the reveal state that showed it
-        (ADR-0009). The how-view has no filter chrome, but its ?p= writes
-        the active chip, so the project looked at is selected on return."""
-        # the bundle's side: harness filter.test.mjs, ui.test.mjs, what.test.mjs W8/W9
-        self.assertIn('active: [p]', self.get("/how")[1])
 
     def test_connection_is_read_only(self):
         conn = serve.open_db(self.db)
@@ -1071,172 +1050,36 @@ class ServerTest(unittest.TestCase):
             writer.rollback()
             writer.close()
 
-    def test_one_shell_on_every_view(self):
-        """#52 (ADR-0029 §1, ADR-0030 §1, §3): what, where and how render
-        through one shell — a top bar (brand, theme toggle), a nav row with a
-        glyph per view and the current one marked, a page header (pretitle,
-        title, description, actions slot), then the page body."""
-        titles = {"what": "What", "where": "Where", "how": "How"}
-        pretitle = {"what": "synced through 2026-08-06 · 9 sessions",
-                    "where": "synced through 2026-08-06 · 9 sessions",
-                    "how": "synced through 2026-08-06"}
-        for view in OLD_VIEWS:
-            with self.subTest(view=view):
-                _, body = self.get(f"/{view}")
-                marks = ['<header>', '<div class="o-topbar">', '<b class="o-brand">hindsight</b>',
-                         '<button id="theme"></button>', '<nav class="o-navrow">',
-                         '<div class="o-page-head">',
-                         f'<div class="o-pretitle">{pretitle[view]}</div>',
-                         f'<h1 class="o-page-title">{titles[view]}</h1>',
-                         '<p class="o-page-desc">', '<div class="o-actions"',
-                         '<main class="o-page-body">']
-                at = [body.index(m) for m in marks]
-                self.assertEqual(at, sorted(at))
-                self.assertLess(body.index("</nav>"), body.index("</header>"))
-                # the nav: hrefs exactly /what /where /how, each with its
-                # glyph — the how link stays relative, or the control sync's
-                # `header nav a[href^="/how"]` lookup finds nothing (#45)
-                nav = body[body.index('<nav class="o-navrow">'):body.index("</nav>")]
-                for v, glyph in VIEW_NAMES.items():
-                    self.assertRegex(nav, rf'<a href="/{v}"[^>]*><span data-icon="{glyph}"'
-                                          rf' aria-hidden="true"></span>{v}</a>')
-                self.assertIn(f'<a href="/{view}" aria-current=page>', nav)
-                self.assertEqual(nav.count("aria-current"), 1)
-                self.assertNotIn("//", nav)
-        self.assertIn("the process actually followed", self.get("/how")[1])
-
-    def test_actions_slot_holds_the_window_controls_except_on_how(self):
-        """#52: presets, clear and hide cache reads sit in the page header's
-        actions slot on what and where; on how the slot is empty."""
-        # What's and Where's are the bundle's: harness ui.test.mjs S9, where.test.mjs
-        _, body = self.get("/how")
-        self.assertIn('<div class="o-actions"></div>', body)
-        self.assertNotIn('id="ctl"', body)
-
-    def test_page_body_order(self):
-        """#52 (ADR-0029 §1, ADR-0030 §4): banners, then the project chips
-        with their note, then — on what and where — the header visual as the
-        first card, titled with its glyph and the hint as subtitle, holding
-        the chart mount; the view's own sections follow. Where's coverage
-        line sits after the chips. On how the selector is the chip row."""
-        # Where's order: harness where.test.mjs (#171)
-        _, how = self.get("/how")
-        page = how[how.index('<main class="o-page-body">'):]
-        self.assertLess(page.index('class="breakage problem"'), page.index('<div id="hsel">'))
-        self.assertNotIn('id="chips"', how)
-
-    def test_card_chassis_in_shared_chrome(self):
-        """#52 (ADR-0029 §2, §4): the card chassis rides the shared chrome on
-        every view — the card radius and elevation tokens, the 65px ruled
-        header, 20px body — inside the 1320px container."""
-        for view in OLD_VIEWS:
-            _, body = self.get(f"/{view}")
-            css = body[body.index("<style>"):body.index("</style>")]
-            for rule in ("border-radius: var(--o-radius-card)", "box-shadow: var(--o-elev)",
-                         "min-height: 65px", "max-width: 1320px"):
-                self.assertIn(rule, css, view)
-
-    def test_breakage_tier_is_a_filled_badge(self):
-        """#52 (ADR-0030 §9): the tier is a filled badge on its banner —
-        problem on the problem fill, informational on the ok fill."""
-        for view in OLD_VIEWS:
-            _, body = self.get(f"/{view}")
-            self.assertIn('<div class="breakage problem"><span class="o-badge o-problem">'
-                          "problem</span>", body)
-            css = body[body.index("<style>"):body.index("</style>")]
-            self.assertRegex(css, r"\.o-badge \{[^}]*border-radius: var\(--o-radius\);")
-            # every role styled on its fill/on pair (#54 owed caution and neutral)
-            for role in ("ok", "caution", "problem", "neutral"):
-                self.assertRegex(css, rf"\.o-badge\.o-{role} \{{ background: var\(--o-{role}-fill\);"
-                                      rf" color: var\(--o-{role}-on\); \}}")
-        body = self.serve_once("UPDATE breakage SET acknowledged_at = NULL;"
-                               " DELETE FROM project_presence")
-        self.assertIn('<div class="breakage informational"><span class="o-badge o-ok">'
-                      "informational</span>", body)
-
     def test_capture_breakage_banner_says_capture_stopped(self):
         """Condition 6 (#84): capture, not ingest, and it stopped."""
-        body = self.serve_once(
+        rows = json.loads(self.serve_once(
             "INSERT INTO breakage (at, tier, condition, source, session_id)"
             " VALUES ('2026-08-06T00:00:00Z', 'problem', 6, 'capture', 'sx');"
-            " DELETE FROM project_presence")
-        banner = body[body.index("session sx"):]
-        banner = banner[:banner.index("</div>")]
-        self.assertNotIn("ingest continued", banner)
-        self.assertIn("capture stopped appending for this session until resolved", banner)
-        self.assertIn("<b>transcript rewritten</b>", body)
-        self.assertNotIn("transcript shape changed", banner)
+            " DELETE FROM project_presence"))["breakage"]
+        b = next(b for b in rows if "session sx" in b["text"])
+        self.assertNotIn("ingest continued", b["text"])
+        self.assertIn("capture stopped appending for this session until resolved", b["text"])
+        self.assertEqual(b["heading"], "transcript rewritten")
 
     def test_cross_check_banner_has_its_own_heading(self):
         """Condition 4 (#89): a token gap, not a shape change."""
-        body = self.serve_once(
+        rows = json.loads(self.serve_once(
             "UPDATE breakage SET acknowledged_at = 'x';"
             "INSERT INTO breakage (at, tier, condition, source, day, new_share)"
             " VALUES ('2026-08-06T00:00:00Z', 'problem', 4, 'cross-check',"
-            " '2026-08-05', -0.06); DELETE FROM project_presence")
-        self.assertIn("<b>input-side tokens disagree</b>", body)
-        self.assertNotIn("transcript shape changed", body)
-
-    def test_icons_asset_inlined_with_its_tabler_notice(self):
-        """#52 (ADR-0029 §7, ADR-0030 §2): every glyph of #47's table, keyed
-        by its Tabler name, in one inlined asset whose header credits Tabler
-        Icons; placeholders are filled as 16px stroke-2 inline SVG."""
-        for view in OLD_VIEWS:
-            _, body = self.get(f"/{view}")
-            notice = one_line(body[:body.index("const ICONS = {")][-600:])
-            for part in ("3.48.0", "Paweł Kuna", "MIT", "derived from Tabler Icons"):
-                self.assertIn(part, notice, view)
-            self.assertIn("const ICONS = {", body)
-            for name, path in GLYPHS.items():
-                self.assertIn(f'"{name}": "{path}"', body, name)
-            self.assertIn('viewBox="0 0 24 24" width="16" height="16" fill="none"'
-                          ' stroke="currentColor" stroke-width="2"'
-                          ' stroke-linecap="round" stroke-linejoin="round"', body)
-            self.assertIn("[data-icon]", body)
-            # own glyphs only: an inherited key (toString, __proto__) keeps the fallback
-            self.assertIn("Object.hasOwn(ICONS, el.dataset.icon) && ICONS[el.dataset.icon]", body)
-        _, how = self.get("/how?p=small")
-        self.assertIn('<span data-icon="alert-triangle" aria-hidden="true"></span>'
-                      "Declaration invalid", how)
+            " '2026-08-05', -0.06); DELETE FROM project_presence"))["breakage"]
+        self.assertEqual([b["heading"] for b in rows], ["input-side tokens disagree"])
 
     def test_breakage_banner_on_every_view_open_rows_only(self):
-        """Issue #15: the open breakage row is a tier-coloured banner on
-        what, where and how; the acknowledged one is gone. What's is the
-        shell's (/api/shell, #169)."""
-        for view in OLD_VIEWS:
-            _, body = self.get(f"/{view}")
-            self.assertIn('class="breakage problem"', body, view)
-            self.assertIn("assistant.message.usage present in 100% of records"
-                          " under 2.1.1, 12% under 2.1.2 — sessions since 2026-08-04",
-                          body, view)
-            self.assertIn("acknowledge-breakage 1", body, view)
-            self.assertNotIn("user.effort", body, view)
+        """Issue #15: the open breakage row is a banner on every view, from
+        the shell's JSON (#169; the page: harness ui.test.mjs); the
+        acknowledged one is gone."""
+        rows = json.loads(self.get("/api/shell")[1])["breakage"]
+        self.assertEqual([(b["id"], b["tier"]) for b in rows], [(1, "problem")])
+        self.assertIn("assistant.message.usage present in 100% of records"
+                      " under 2.1.1, 12% under 2.1.2 — sessions since 2026-08-04", rows[0]["text"])
+        self.assertNotIn("user.effort", json.dumps(rows))
 
-
-VIEW_NAMES = {"what": "list", "where": "chart-pie", "how": "route"}   # view → nav glyph
-OLD_VIEWS = ("how",)   # still server-assembled; /what and /where are the bundle's (#170, #171)
-# #47's glyph table, verbatim (spec #50), keyed by Tabler name (ADR-0030 §2)
-GLYPHS = {
-    "list": "M9 6h11M9 12h11M9 18h11M5 6v.01M5 12v.01M5 18v.01",
-    "chart-pie": "M10 3.2a9 9 0 1 0 10.8 10.8a1 1 0 0 0-1-1h-6.8a2 2 0 0 1-2-2v-7a.9 .9 0 0 0-1-.8M15 3.5a9 9 0 0 1 5.5 5.5h-4.5a1 1 0 0 1-1-1v-4.5",
-    "route": "M3 19a2 2 0 1 0 4 0a2 2 0 0 0-4 0M19 7a2 2 0 1 0 0-4a2 2 0 0 0 0 4M11 19h5.5a3.5 3.5 0 0 0 0-7h-8a3.5 3.5 0 0 1 0-7h4.5",
-    "calendar": "M4 7a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-12a2 2 0 0 1-2-2zM16 3v4M8 3v4M4 11h16",
-    "chart-bar": "M3 13h6v7h-6zM15 8h6v12h-6zM9 4h6v16h-6z",
-    "trophy": "M8 21h8M12 17v4M7 4h10M17 4v8a5 5 0 0 1-10 0v-8M3 9a2 2 0 1 0 4 0a2 2 0 1 0-4 0M17 9a2 2 0 1 0 4 0a2 2 0 1 0-4 0",
-    "cpu": "M5 5h14v14h-14zM9 9h6v6h-6zM3 10h2M3 14h2M10 3v2M14 3v2M21 10h-2M21 14h-2M14 21v-2M10 21v-2",
-    "plug": "M9.8 6l8.2 8.2l-2 2a5.8 5.8 0 1 1-8.2-8.2zM4 20l3.5-3.5M15 4l-3.5 3.5M20 9l-3.5 3.5",
-    "terminal": "M5 7l5 5l-5 5M12 19h7",
-    "hourglass": "M6.5 7h11M6 20v-2a6 6 0 1 1 12 0v2a1 1 0 0 1-1 1h-10a1 1 0 0 1-1-1zM6 4v2a6 6 0 1 0 12 0v-2a1 1 0 0 0-1-1h-10a1 1 0 0 0-1 1z",
-    "activity": "M3 12h4l3 8l4-16l3 8h4",
-    "bolt": "M13 3v7h6l-8 11v-7h-6l8-11",
-    "clock": "M3 12a9 9 0 1 0 18 0a9 9 0 1 0-18 0M12 8v4l3 3",
-    "list-check": "M3.5 5.5l1.5 1.5l2.5-2.5M3.5 11.5l1.5 1.5l2.5-2.5M3.5 17.5l1.5 1.5l2.5-2.5M11 6h9M11 12h9M11 18h9",
-    "route-slash": "M3 19a2 2 0 1 0 4 0a2 2 0 0 0-4 0M19 7a2 2 0 1 0 0-4a2 2 0 0 0 0 4M11 19h5.5a3.5 3.5 0 0 0 0-7h-8a3.5 3.5 0 0 1 0-7h4.5M3 3l18 18",
-    "alert-triangle": "M12 9v4M10.363 3.591l-8.106 13.534a1.914 1.914 0 0 0 1.636 2.871h16.214a1.914 1.914 0 0 0 1.636-2.87l-8.106-13.536a1.914 1.914 0 0 0-3.274 0zM12 16h.01",
-    "help-circle": "M3 12a9 9 0 1 0 18 0a9 9 0 1 0-18 0M12 17v.01M12 13.5a1.5 1.5 0 0 1 1-1.5a2.6 2.6 0 1 0-3-4",
-    "arrow-up": "M12 5v14M18 11l-6-6M6 11l6-6",
-    "arrow-down": "M12 5v14M18 13l-6 6M6 13l6 6",
-}
 
 CONTRACT_BLOCKS = {                      # selector → theme (tokens.css)
     ":root {": "dark",
@@ -1362,7 +1205,7 @@ class GuardsTest(unittest.TestCase):
             port = server.server_address[1]
             threading.Thread(target=server.serve_forever, kwargs={"poll_interval": 0.01}, daemon=True).start()
             try:
-                for view in ("api/what", "api/where", "api/shell", "what", "where", "how"):
+                for view in ("api/what", "api/where", "api/shell", "api/how", "what", "where", "how"):
                     c = http.client.HTTPConnection("127.0.0.1", port)
                     c.request("GET", f"/{view}")
                     r = c.getresponse()
@@ -1375,8 +1218,8 @@ class GuardsTest(unittest.TestCase):
                         self.assertEqual(json.loads(body)["range"], [None, None])
                     if view == "api/where":
                         self.assertEqual(json.loads(body)["tools"], [])
-                self.assertIn("synced through never", body)
-                self.assertIn("No project declares a process", body)
+                    if view == "api/how":   # the page: "No project declares a process"
+                        self.assertEqual(json.loads(body), {"projects": [], "project": None, "unknown": None})
             finally:
                 server.shutdown()
                 server.server_close()

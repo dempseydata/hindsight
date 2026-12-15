@@ -4,6 +4,8 @@ import { Finder } from "@/components/Finder"
 import { cn } from "@/lib/utils"
 import { DATA, S, applyPreset, choose, snapshot, subscribe, toggleChip, toggleReveal } from "@/lib/filter"
 import { trivialCount } from "@/lib/what"
+import { HOW } from "@/lib/how"
+import { How } from "@/views/How"
 import { What } from "@/views/What"
 import { Where } from "@/views/Where"
 
@@ -11,10 +13,11 @@ const VIEWS = [["what", List], ["where", ChartPie], ["how", Route]] as const
 // the view, picked from the pathname (ADR-0047 §3); "app" is the bare shell
 export const VIEW = location.pathname.split("/").filter(Boolean).at(-1) ?? "app"
 // each view's page description, beside the synced line, as the old page
-// header carried it; How carries its own over when it cuts over (#172)
+// header carried it
 const OLD_DESC = "token usage per session from OTel, else the transcript's — days without data render as gaps;"
   + " pruned transcripts read unknown, never zero"
-const DESC: Partial<Record<string, string>> = { what: OLD_DESC, where: OLD_DESC }
+const DESC: Partial<Record<string, string>> = { what: OLD_DESC, where: OLD_DESC,
+  how: "the process actually followed, per project: a status over phase runs beside the stated process — no order rules, no verdicts (ADR-0010)" }
 const seg = "rounded-md px-2 py-1 hover:text-bar-ink aria-pressed:bg-accent aria-pressed:text-on-accent"
 
 // The top-bar shell (ADR-0046 §2). How shows only the brand, the view tabs
@@ -30,7 +33,7 @@ export function App() {
         <Tabs />
         {filters && <Preset />}
         <div className="ml-auto flex items-center gap-2">
-          <Finder projects={shown}
+          <Finder projects={filters ? shown : HOW.projects}
             pick={p => filters ? choose(p) : location.assign(`?p=${encodeURIComponent(p)}`)} />
           <ThemePin />
         </div>
@@ -55,6 +58,7 @@ export function App() {
         {filters && <FilterStrip shown={shown} />}
         {VIEW === "what" && <What />}
         {VIEW === "where" && <Where />}
+        {VIEW === "how" && <How />}
       </main>
     </>
   )

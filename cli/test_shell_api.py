@@ -1,11 +1,9 @@
 """The shell's JSON, /api/shell (ticket #169; ADR-0047 §3; scenarios S4, S5,
 S11, S13): the values the old views' HTML shows, as data, on the same store."""
 import contextlib
-import html
 import http.client
 import io
 import json
-import re
 import sqlite3
 import tempfile
 import time
@@ -24,7 +22,6 @@ class ShellApiTest(unittest.TestCase):
         status, body = cls.s.get("/api/shell")
         assert status == 200, status
         cls.shell = json.loads(body)
-        cls.how = cls.s.get("/how")[1]   # the old banner, as How still renders it
 
     @classmethod
     def tearDownClass(cls):
@@ -54,16 +51,15 @@ class ShellApiTest(unittest.TestCase):
         self.assertEqual(self.shell["synced"], "2026-08-31")
         self.assertEqual(self.shell["sessions"], 365)
         self.assertEqual(self.shell["range"], ["2026-03-01", "2026-08-31"])
-        self.assertIn("synced through 2026-08-31", self.how)
 
     def test_carries_the_breakage_banner_as_data(self):
         """S4 (owed from #167): the banner's id, tier, heading and text, the
         same words the old banner shows."""
-        old = re.findall(r'<div class="breakage (\w+)">.*?<b>(.*?)</b> (.*?) <code>analyze\.py'
-                         r' acknowledge-breakage (\d+)</code>', self.how)
-        self.assertEqual(len(old), 1)
-        self.assertEqual([(b["tier"], b["heading"], b["text"], str(b["id"])) for b in self.shell["breakage"]],
-                         [(t, html.unescape(h), html.unescape(x), i) for t, h, x, i in old])
+        # the old How's banner on this store, frozen when How cut over (#172)
+        old = [("problem", "transcript shape changed",
+                "assistant.message.usage.fixture_key present in 90% of records under 9.1.0, 40% under"
+                " 9.2.0 — sessions since 2026-08-29 · ingest continued; rows since may be thin.", "1")]
+        self.assertEqual([(b["tier"], b["heading"], b["text"], str(b["id"])) for b in self.shell["breakage"]], old)
         self.assertEqual(self.shell["breakage"][0]["condition"], 1)
 
     def test_refuses_a_rebound_host(self):

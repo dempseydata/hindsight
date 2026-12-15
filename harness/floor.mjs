@@ -14,7 +14,7 @@ import { chromium } from "playwright";
 export const FLOOR = {
   what: { row: "#ledger .row" },
   where: { top: "[data-panel=league]" },   // the consumer league panel (ADR-0047 §7)
-  how: { top: ".o-stage-panel.status" },
+  how: { top: "[data-panel=status]" },   // the Status panel (ADR-0029 §3)
 };
 const FOLD = 900;
 const LOOPBACK = new Set(["127.0.0.1", "localhost", "[::1]"]);

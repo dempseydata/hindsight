@@ -143,7 +143,7 @@ test("filter state set in an old view is active in the shell at its first render
       obs.disconnect();
     }).observe(document, { childList: true, subtree: true });
   };
-  // How, the one old view left, writes its ?p= as the active chip and keeps the rest
+  // How writes its ?p= as the active chip and keeps the rest (the old how.js did the same)
   const { ctx, page } = await open(undefined, { init: first });
   await page.goto(`${full.url}/app/`);
   await preset(page).getByRole("button", { name: "28", exact: true }).click();

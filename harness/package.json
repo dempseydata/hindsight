@@ -6,7 +6,7 @@
   "scripts": {
     "floor": "node floor.mjs",
     "deltas": "node deltas.mjs",
-    "ui-test": "node --test filter.test.mjs ui.test.mjs what.test.mjs where.test.mjs"
+    "ui-test": "node --test filter.test.mjs ui.test.mjs what.test.mjs where.test.mjs how.test.mjs"
   },
   "dependencies": {
     "playwright": "1.64.1"

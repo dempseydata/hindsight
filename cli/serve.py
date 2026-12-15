@@ -16,8 +16,8 @@ Python, both from analyze.py so the two can never drift.
 
 The bundle's shell (ADR-0046 §2) carries the filter chrome client-side:
 project chips, window presets anchored to the last-synced day, the day-set
-selection, kept in sessionStorage (CONTEXT.md, Filter state). The old shell
-(top bar, nav row, page header, page body; ADR-0029 §1) is How's alone.
+selection, kept in sessionStorage (CONTEXT.md, Filter state). The server
+assembles no view HTML.
 
 What-view (ticket #45, restyled in the bundle by #170): /what serves the
 bundle's index.html and /api/what serves what_data, the cross-project
@@ -34,20 +34,17 @@ by default per #55, carried as `cats`), models + latency, MCP servers, CLI
 tools, sunk-cost ledger, reliability, hook activity. Pricing/cost columns
 are never rendered (ADR-0003).
 
-How-view (ticket #65, ADR-0010/0011/0012): one declaring project at a time
-(`?p=`; the selector lists projects whose resolved declaration is not
-absent — `local-process.md` reading `none` = no view, ADR-0032), rendered server-side with no script: the
-status card (model-written Standing / Superseded / Now from `status_narrative`, ADR-0035,
-marked stale when its ledger hash no longer matches the live ledger, the
-mechanical line when absent) over the phase runs newest first, beside the
-stated-process panel. It takes the shell with an empty actions slot and
-the selector as the chip row; the chips / chart / window chrome does not
-appear — the choice switches, it never filters. An invalid declaration
-renders its line-numbered error and the trail grouped by session.
+How-view (ticket #65, ADR-0010/0011/0012, restyled in the bundle by #172):
+/how serves the bundle's index.html and /api/how?p= serves how_json, one
+declaring project at a time (the selector lists projects whose resolved
+declaration is not absent — `local-process.md` reading `none` = no view,
+ADR-0032): the status narrative (ADR-0035, marked stale when its ledger
+hash no longer matches), the phase runs, the unbucketed trail of an invalid
+declaration and the stated-process aside. Stage hues are assigned here by
+name (stage_hues, ADR-0046 §5), never in the page.
 """
 import argparse
 import datetime
-import html
 import mimetypes
 import json
 import os
@@ -71,10 +68,6 @@ from analyze import (DEFAULT_PROJECTS_DIR, DEFAULT_DB, LOST, REPO,  # noqa: E402
 from score import BOUNDS, BOUNDS_V2  # noqa: E402 — narrative group names; eval/ on sys.path via analyze
 
 TOKENS_CSS = REPO / "design" / "tokens.css"
-# View CSS/JS/HTML, one file per extracted constant (ticket #80). The CSS is
-# tokens only — every colour via var(--o-*), chart ink on the ink palette,
-# selection on the compare hue (floor rules, tokens.css).
-ASSETS = REPO / "cli" / "assets"
 # The committed bundle (ADR-0044 §3, ADR-0047 §2–3), served under /app/.
 APP = REPO / "cli" / "app"
 DEFAULT_PORT = 8321
@@ -180,21 +173,6 @@ def breakage_rows(conn):
                 "ingest continued; rows since may be"
                 f'{" thin" if r["tier"] == "problem" else " unaffected"}.')}
             for r in rows]
-
-
-def breakage_banner(conn):
-    """One banner per open breakage row, on every view — it shows wherever
-    the operator lands. Tier-coloured with the semantic roles; the
-    acknowledge command is on the banner because that is the one place the
-    operator meets the id."""
-    # the tier as a filled badge (ADR-0030 §9): problem on the problem fill,
-    # informational on the ok fill — red pairs with blue
-    return "".join(
-        f'<div class="breakage {r["tier"]}"><span class="o-badge'
-        f' o-{"problem" if r["tier"] == "problem" else "ok"}">{r["tier"]}</span>'
-        f" <b>{r['heading']}</b> {html.escape(r['text'])} "
-        f"<code>analyze.py acknowledge-breakage {r['id']}</code> to close</div>"
-        for r in breakage_rows(conn))
 
 
 def header_data(conn):
@@ -594,223 +572,68 @@ def declaring_projects(conn, projects_dir):
         if (root / p).is_dir() and how.resolve_declaration(root / p)[0] != "absent"]
 
 
-def _hue(d, stage):
-    """Inline `--stage` for a declared stage: -1..-5 in declaration order,
-    cycling past five (tokens.css). An off-script run (#17) sets nothing, so
-    how.css's `var(--stage, …)` falls back to the contract's `--o-stage-off`."""
-    names = [s["name"] for s in d["declaration"]["stages"]]
-    if stage not in names:
-        return ""
-    return f' style="--stage: var(--o-stage-{names.index(stage) % 5 + 1})"'
-
-
-def _span(a, b):
-    """Day-granular date or range, escaped like everything from the DB."""
-    a, b = html.escape(local_day(a) or "?"), html.escape(local_day(b) or "?")
-    return a if a == b else f"{a} → {b}"
-
-
-def _status(conn, d):
-    """The status card: how.narrative's row (already judged stale or not —
-    the data seam lives beside the writer, #81), else the mechanical line —
-    nothing generated here (ADR-0008), and no SQL here either."""
-    runs = d["runs"]
-    nar = how.narrative(conn, d["project"], d)
-    # a stage panel (#55): its rule is the current run's stage
-    hue = _hue(d, runs[-1]["stage"]) if runs else ""
-    out = [f'<div class="o-stage-panel status{"" if runs else " none"}"{hue}><h2>{_icon("clock")}Status</h2>']
-    if nar:
-        out.append('<div class="facts">')
-        # the contract's group names, in contract order; a status-v1 row stays
-        # readable (marked stale) until the next run replaces it (#96)
-        for g in BOUNDS if nar["prompt_version"] == "status-v1" else BOUNDS_V2:
-            items = nar["facts"].get(g) or []
-            out.append(f"<div><h3>{g}</h3><ul>" + ("".join(
-                f"<li>{html.escape(x)}</li>" for x in items)
-                or '<li class="none">nothing</li>') + "</ul></div>")
-        out.append("</div>")
-        out.append(f'<p class="mech">narrative written {html.escape(nar["written_day"])}'
-                   f" by {html.escape(nar['model'])}"
-                   + (' · <span class="stale">stale — the ledger or the ADRs have moved'
-                      " since; the next analysis run regenerates it</span>"
-                      if nar["stale"] else "")
-                   + "</p>")
-    else:
-        out.append('<p>No status narrative yet — it is written by the analysis'
-                   " run once this project has phase runs.</p>")
-    if runs:
-        now, tally = runs[-1], Counter(r["stage"] for r in runs)
-        out.append(f'<p class="mech"><b>{html.escape(now["stage"])}</b> since {html.escape(now["start"])}'
-                   f" · {len(runs)} runs · {len(d['sessions'])} sessions"
-                   f" · {_span(d['trail'][0]['at'], d['trail'][-1]['at'])} · "
-                   + " · ".join(f"{html.escape(s['name'])} ×{tally.get(s['name'], 0)}"
-                                     for s in d["declaration"]["stages"])
-                   + (f" · {how.OFF_SCRIPT} ×{tally[how.OFF_SCRIPT]}" if tally[how.OFF_SCRIPT] else "")
-                   + "</p>")
-    out.append("</div>")
-    return "".join(out)
-
-
-def _runs(d):
-    """Phase-run bands, newest first: headerless cards (#55), each ruled in
-    its stage hue; the current run wears the filled `now` badge (#71)."""
-    out = ["<h2>Phase runs · newest first</h2>"]
-    last, badge = len(d["runs"]) - 1, '<span class="o-badge o-ok">now</span>'
-    for i, (r, x) in reversed(list(enumerate(zip(d["runs"], d["run_detail"])))):
-        titles = "".join(f"<li>{html.escape(t)}</li>" for t in r["titles"])
-        if not titles:
-            titles = '<li class="dim">no audit titles in this run</li>'
-        meta = ""
-        if x["names"]:
-            meta += f'<p class="meta">used: {html.escape(", ".join(x["names"]))}</p>'
-        if x["minor"]:
-            meta += '<p class="meta">also: ' + html.escape(" · ".join(
-                f"{k} {n}" for k, n in x["minor"].items())) + "</p>"
-        out.append(
-            f'<div class="o-card run"{_hue(d, r["stage"])}><div class="o-card-body">'
-            f'<div class="who"><b>{html.escape(r["stage"])}'
-            f'{badge if i == last else ""}</b>'
-            f'<small>{_span(r["start"], r["end"])}</small>'
-            f'<small>{x["sessions"]} session{"s" * (x["sessions"] != 1)} · {x["events"]} events</small></div>'
-            f"<div><ul>{titles}</ul>{meta}</div></div></div>")
-    return "".join(out)
-
-
-def _sessions(d):
-    """Invalid declaration: no stages, so no runs — the trail grouped by
-    session, newest first, is the unbucketed lane (#64)."""
-    per = {}
-    for e in d["trail"]:
-        per.setdefault(e["session_id"], []).append(e)
-    out = ["<h2>Trail by session · newest first · unbucketed</h2>"]
-    for sid, es in sorted(per.items(), key=lambda kv: kv[1][0]["at"] or "", reverse=True):
-        t = d["sessions"].get(sid, {}).get("title")
-        names = how.used_names(es)
-        out.append(
-            f'<div class="o-card run"><div class="o-card-body"><div class="who">'
-            f'<b>{local_day(es[0]["at"]) or "?"}</b>'
-            f"<small>{len(es)} events</small></div><div><ul>"
-            + (f"<li>{html.escape(t)}</li>" if t else '<li class="dim">no audit title</li>')
-            + "</ul>" + (f'<p class="meta">used: {html.escape(", ".join(names))}</p>'
-                         if names else "") + "</div></div></div>")
-    return "".join(out)
-
-
-def _aside(d):
-    """Stated-process panel (valid) or the invalidity banner; the trail
-    tally closes both."""
-    dec = d["declaration"]
-    # the source line (ADR-0032): whose declaration this is
-    source = f'<p class="note">process: <code>{html.escape(dec["source"])}</code></p>'
-    tally = (f'<p class="note">{len(d["sessions"])} sessions · {len(d["trail"])} trail events'
-             f" · {len({local_day(e['at']) for e in d['trail']})} active days</p>")
-    if dec["state"] == "invalid":
-        return (f'<div class="warn"><b>{_icon("alert-triangle")}Declaration invalid — ignored whole.</b>'
-                f"<br>{html.escape(dec['error'])}</div>" + source + tally)
-    out = [f'<h2>{_icon("list-check")}Stated process</h2>', source]
-    for s, agg in zip(dec["stages"], d["summary"]):
-        mk = " · ".join(f"{k}: {', '.join(s[k])}" for k in how.MARKER_KEYS if s[k])
-        if agg["count"]:
-            out.append(f'<div class="o-stage-panel stage"{_hue(d, s["name"])}><b>{html.escape(s["name"])}</b>'
-                       f'<small>{agg["count"]} events · {_span(agg["first_seen"], agg["last_seen"])}</small>'
-                       f'<span class="mk">{html.escape(mk)}</span></div>')
+def stage_hues(names):
+    """{stage name: hue token} for a declaration's stages (ADR-0046 §5): a
+    whole name of Review or Release, ignoring case, takes its own hue; every
+    other stage the ramp stage-1..stage-5 in declared order, skipping those
+    two and cycling past five. A name not in it (off-script, the unbucketed
+    lane) is `stage-off`."""
+    out, n = {}, 0
+    for name in names:
+        if name.lower() in ("review", "release"):
+            out[name] = f"stage-{name.lower()}"
         else:
-            out.append(f'<div class="o-stage-panel stage none"{_hue(d, s["name"])}><b>{html.escape(s["name"])}</b>'
-                       f'<small>nothing observed</small><span class="mk">{html.escape(mk)}</span></div>')
-    off, bounds = d["off_script"], d["boundaries"]
-    # the exclusion rides a note, not the h2: the label style is uppercase and
-    # a command name is an identifier — /model must not read as /MODEL (#69)
-    excluded = (f'<p class="mk">{sum(bounds.values())} session-boundary events excluded: '
-                + ", ".join(f"{html.escape(n)} ×{c}" for n, c in bounds.items()) + "</p>"
-                if bounds else "")
-    # a card titled Off-script (#55, #44): note visible, list collapsed
-    out.append('<div class="o-card"><div class="o-card-head"><div><h2 class="o-card-title">'
-               f'{_icon("route-slash")}Off-script</h2><p class="o-card-sub">'
-               f'{sum(o["count"] for o in off)} events · {len(off)} distinct</p></div></div>'
-               f'<div class="o-card-body">{excluded}<details><summary>show list</summary>'
-               '<ul class="off">' + "".join(
-                   f'<li>{html.escape(o["kind"])} {html.escape(o["name"])} ×{o["count"]}</li>' for o in off)
-               + "</ul></details></div></div>")
-    out.append(tally)
-    return "".join(out)
+            out[name] = f"stage-{n % 5 + 1}"
+            n += 1
+    return out
 
 
-def how_html(conn, project, projects_dir):
-    """Selector + the one project's view; an unknown `?p=` says so and
-    falls back to the busiest declaring project."""
+def how_json(conn, project, projects_dir):
+    """How's JSON (#172, ADR-0047 §3): one declaring project's status
+    narrative, phase runs (date order), unbucketed trail and stated-process
+    aside, each stage mark named by its hue token. An unknown `p` says so
+    and falls back to the busiest declaring project; with none declaring,
+    the project is null. Days are local (ADR-0014); text is data, escaped by
+    the page."""
     projects = declaring_projects(conn, projects_dir)
+    out = {"projects": projects, "project": None, "unknown": None}
     if not projects:
-        return ("<p>No project declares a process — every project's root"
-                " <code>local-process.md</code> reads <code>none</code> (ADR-0032).</p>")
-    unknown = ""
+        return out
     if project not in projects:
-        if project:
-            unknown = (f'<p class="note">{html.escape(project)} declares no process'
-                       " — showing the busiest declaring project</p>")
+        out["unknown"] = project or None
         project = projects[0]
-    sel = "".join(f'<a href="/how?p={html.escape(p)}"{" aria-current=page" if p == project else ""}>'
-                  f"{html.escape(p)}</a>" for p in projects)
     d = how.how_data(conn, project, projects_dir)
-    body = (_status(conn, d) + _runs(d)) if d["declaration"]["state"] == "valid" else _sessions(d)
-    if not d["trail"]:
-        body = "<p>No trail events for this project.</p>"
-    # the one place a former name is rendered (ADR-0018)
-    formerly = (f'<p class="note">formerly {html.escape(", ".join(d["former"]))}</p>'
-                if d["former"] else "")
-    return (f'<div id="hsel">{sel}</div>{unknown}{formerly}<p class="note">the choice switches the view'
-            f" — workspace folders that declare a process; worktree sessions count toward their project</p>"
-            f'<section id="how"><aside>{_aside(d)}</aside><div>{body}</div></section>')
-
-VIEWS = ("what", "where", "how")   # the nav's links
-OLD_VIEWS = ("how",)   # still assembled here; What and Where are the bundle's (#170, #171)
-
-
-def _asset(name):
-    """Read a cli/assets file per request — the tokens.css seam (ticket #80)."""
-    return (ASSETS / name).read_text()
-
-
-def _icon(name, fallback=""):
-    """A glyph placeholder (ADR-0030 §2): icons.js fills it with inline SVG,
-    replacing the fallback text."""
-    return f'<span data-icon="{name}" aria-hidden="true">{fallback}</span>'
-
-
-NAV_GLYPH = {"what": "list", "where": "chart-pie", "how": "route"}
-
-
-def _nav(view):
-    """The nav row, current view marked. Hrefs stay exactly /what /where /how
-    inside <header> (ADR-0030 §1)."""
-    return "".join(f'<a href="/{v}"{" aria-current=page" if v == view else ""}>'
-                   f"{_icon(NAV_GLYPH[v])}{v}</a>" for v in VIEWS)
-
-
-def render(view, conn, query="", projects_dir=DEFAULT_PROJECTS_DIR):
-    """The old shell, now How's alone (ADR-0029 §1, #52): top bar, nav row,
-    page header (pretitle, title, description, empty actions slot), then the
-    page body — banners, then the project selector as the chip row."""
-    project = parse_qs(query).get("p", [""])[0]
-    synced = synced_through(conn)
-    desc = ("the process actually followed, per project: a status over phase runs"
-            " beside the stated process — no order rules, no verdicts (ADR-0010)")
-    body = how_html(conn, project, projects_dir)
-    return f"""<!doctype html><html lang="en"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>hindsight · {view}</title>
-<link rel="icon" href="data:,">
-<script>{_asset("theme.js")}{_asset("icons.js")}{_asset("how.js")}</script>
-<style>{TOKENS_CSS.read_text()}{_asset("chrome.css")}{_asset("how.css")}</style></head><body>
-<header>
-<div class="o-topbar"><div class="o-container"><b class="o-brand">hindsight</b><button id="theme"></button></div></div>
-<nav class="o-navrow"><div class="o-container">{_nav(view)}</div></nav>
-</header>
-<div class="o-page-head"><div class="o-container"><div>
-<div class="o-pretitle">synced through {synced or 'never'}</div>
-<h1 class="o-page-title">{view.capitalize()}</h1>
-<p class="o-page-desc">{desc}</p></div><div class="o-actions"></div></div></div>
-<main class="o-page-body"><div class="o-container">{breakage_banner(conn)}{body}</div></main>
-</body></html>"""
+    dec = d["declaration"]
+    hues = stage_hues(s["name"] for s in dec["stages"])
+    hue = lambda name: hues.get(name, "stage-off")  # noqa: E731
+    trail = d["trail"]
+    nar = how.narrative(conn, project, d) if dec["state"] == "valid" else None
+    per = {}   # the unbucketed lane, by session (#64)
+    for e in trail:
+        per.setdefault(e["session_id"], []).append(e)
+    return {**out, "project": project, "former": d["former"],
+            "declaration": {k: dec[k] for k in ("state", "error", "source")},
+            # a status-v1 row stays readable (marked stale) until the next run replaces it (#96)
+            "narrative": nar and {
+                "groups": [[g, nar["facts"].get(g) or []]
+                           for g in (BOUNDS if nar["prompt_version"] == "status-v1" else BOUNDS_V2)],
+                "written": nar["written_day"], "model": nar["model"], "stale": nar["stale"]},
+            "runs": [{**r, **x, "hue": hue(r["stage"])} for r, x in zip(d["runs"], d["run_detail"])],
+            "trail_sessions": [] if dec["state"] == "valid" else [
+                {"day": local_day(es[0]["at"]) or "?", "events": len(es),
+                 "title": d["sessions"].get(sid, {}).get("title"), "names": how.used_names(es),
+                 "hue": "stage-off"}
+                for sid, es in sorted(per.items(), key=lambda kv: kv[1][0]["at"] or "", reverse=True)],
+            "stages": [{"name": s["name"], "hue": hue(s["name"]), "count": a["count"],
+                        "first": local_day(a["first_seen"]), "last": local_day(a["last_seen"]),
+                        "markers": {k: s[k] for k in how.MARKER_KEYS if s[k]}}
+                       for s, a in zip(dec["stages"], d["summary"])],
+            "off_script": [{k: o[k] for k in ("kind", "name", "count")} for o in d["off_script"]],
+            "boundaries": d["boundaries"],
+            "tally": {"sessions": len(d["sessions"]), "trail": len(trail),
+                      "days": len({local_day(e["at"]) for e in trail}),
+                      "span": [local_day(trail[0]["at"]) or "?", local_day(trail[-1]["at"]) or "?"]
+                      if trail else None}}
 
 
 def app_file(rel):
@@ -831,11 +654,14 @@ def app_file(rel):
     return None
 
 
-# Routes the bundle answers, and its JSON (ADR-0047 §3). /app/<view> is a
-# view's preview before it cuts over; /what (#170) and /where (#171) have.
-BUNDLE_VIEWS = ("/what", "/app/what", "/where", "/app/where")
-API = {"/api/shell": lambda conn: {**header_data(conn), "breakage": breakage_rows(conn)},
-       "/api/what": what_data, "/api/where": where_data}
+# Routes the bundle answers, and its JSON (ADR-0047 §3). /app/<view> was a
+# view's preview before it cut over: /what (#170), /where (#171), /how (#172).
+BUNDLE_VIEWS = ("/what", "/app/what", "/where", "/app/where", "/how", "/app/how")
+API = {"/api/shell": lambda conn, q, _: {**header_data(conn), "breakage": breakage_rows(conn)},
+       "/api/what": lambda conn, q, _: what_data(conn),
+       "/api/where": lambda conn, q, _: where_data(conn),
+       "/api/how": lambda conn, q, projects_dir: how_json(
+           conn, parse_qs(q).get("p", [""])[0], projects_dir)}
 
 
 def make_server(port, db_path, projects_dir=DEFAULT_PROJECTS_DIR):
@@ -851,7 +677,6 @@ def make_server(port, db_path, projects_dir=DEFAULT_PROJECTS_DIR):
                 self.send_header("Location", "/what")
                 self.end_headers()
                 return
-            view = path.lstrip("/")
             if path in BUNDLE_VIEWS:   # the view is picked from the pathname (ADR-0047 §3)
                 body, ctype = app_file("index.html")
             elif path.startswith("/app/"):
@@ -863,17 +688,10 @@ def make_server(port, db_path, projects_dir=DEFAULT_PROJECTS_DIR):
             elif path in API:
                 conn = open_db(db_path)
                 try:
-                    body = json.dumps(API[path](conn)).encode()
+                    body = json.dumps(API[path](conn, query, projects_dir)).encode()
                 finally:
                     conn.close()
                 ctype = "application/json"
-            elif view in OLD_VIEWS:
-                conn = open_db(db_path)
-                try:
-                    body = render(view, conn, query, projects_dir).encode()
-                finally:
-                    conn.close()
-                ctype = "text/html; charset=utf-8"
             else:
                 self.send_error(404)
                 return

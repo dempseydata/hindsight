@@ -12,7 +12,8 @@ Contracts: ADR-0047.
 | #168 | closed | bf7e830 | 1 | 409 tests, 64 s | security-preflight Part 1 clean (npm audit 0); licence step adds CSS-only packages |
 | #169 | closed | 3f61ddf | 1 (nits) | 416 tests, 56 s; ui-test 16 | review clean; nit round fixed the blank page when /api/shell fails and the finder's scroll |
 | #170 | closed | 778cab7 | 2 | 414 tests, 51 s; ui-test 33 | floor 527 / 7 rows / 1787 (baseline 754 / 2 / 2395); deltas equal; round 1 put the sparks on Recharts (#132), restored the blob-escape test and the page description; round 2 added chart.tsx to LICENSE |
-| #171 | closed | (this commit) | 1 | 404 tests, 47–52 s; ui-test 53 | floor league 512 / page 2214 (gate 897 / 3223); deltas equal; 91-element inventory complete; fix round added the tail-note test, fixed S2's font race and the inherited-key blank page. One unittest run in 12 errored, during the fixer's concurrent harness run, and did not recur; cause unconfirmed |
+| #171 | closed | d1a7c37 | 1 | 404 tests, 47–52 s; ui-test 53 | floor league 512 / page 2214 (gate 897 / 3223); deltas equal; 91-element inventory complete; fix round added the tail-note test, fixed S2's font race and the inherited-key blank page. One unittest run in 12 errored, during the fixer's concurrent harness run, and did not recur; cause unconfirmed |
+| #172 | closed | (this commit) | 0 | 401 tests, 50 s; ui-test 61 | floor Status 184, page 5039 (gate 280; same card as HEAD's selector); review clean; all of cli/assets/ and the old HTML assembly removed, since nothing else referenced them |
 
 ## Owed
 - #169: S4 compares the breakage banner: build the store with `build_fixture_store(..., breakage=True)`; the measured `full` store has none, by design.
@@ -23,6 +24,7 @@ Contracts: ADR-0047.
 - #170, #171: UI tests live in harness/ (`npm run ui-test`, node --test with Playwright on serve_fixture.py); add each view's tests there.
 - #173: retire /app/what (and the other /app/<view> previews), or keep them as aliases; update docs/architecture.md, flows.md and permissions.md, which still cite what.js.
 - #171, #172: fill the shell's per-view description slot with the old Where and How descriptions.
+- #173: cli/assets/ and the HTML assembly are already gone (#172), so what remains is the --o-* contract, the /app/<view> alias decision, X1–X3, and docs (architecture, flows, permissions, DESIGN.md) that still name cli/assets, what.js, where.js and chrome.js.
 
 ## Decisions
 - #167: fixture store spans 184 days (90-day window plus its prior window) — ADR? no
@@ -47,6 +49,9 @@ Contracts: ADR-0047.
 - #171: the reliability panel stays between sunk cost and hooks, where it shipped; §9b omits it, and #126 keeps it — ADR? yes (amends §9b's list)
 - #171: category-chip defaults move into where_data as `cats`; key figures are a 2×4 grid; hide-cache-reads sits in Where's header panel — ADR? no
 - #171: chrome.js removed with Where (old How never loaded it); blob-escape coverage moved to /how — ADR? no
+- #172: stage hues assigned server-side by `stage_hues` per ADR-0046 §5; /api/how field names are the implementer's — ADR? no
+- #172: hatching is a small swatch beside the text; group headings use the mono label style; /app/how kept as an alias — ADR? no
+- #172: cli/assets/ and the server-side HTML assembly retired here rather than in #173, because they had no remaining consumer — ADR? no
 
 ## Blocked
 
@@ -62,3 +67,4 @@ Contracts: ADR-0047.
 - #171: the league row's `o.mcp` map is still a plain object, so an MCP tool named `__proto__` loses its count there (no blank page).
 - #171: no React error boundary; a render throw leaves a blank page.
 - #171: one unexplained unittest error in 12 runs (ResourceWarning: unclosed file printed alongside); watch for recurrence.
+- #172: How.tsx's hatch tooltip says "not observed" on superseded items too; the escape test now only checks that no page is built on the server (the UI test is the real check); former name checked on mocked data only (no renamed project in the store).

@@ -168,7 +168,7 @@ function Inline({ s }: { s: string }) {
 function Ledger({ vis }: { vis: Row[] }) {
   const want = decodeURIComponent(location.hash.slice(1))
   const anchored = useRef(false)
-  const found = !!want && vis.some(r => r.id === want && !r.lost && !r.empty && !r.pend)
+  const found = !!want && vis.some(r => r.id === want && !r.lost && !r.empty && !r.pend && !r.fail)
   useEffect(() => {
     if (!found || anchored.current) return
     const el = document.querySelector<HTMLDetailsElement>(`#ledger details[data-id="${CSS.escape(want)}"]`)
@@ -208,6 +208,8 @@ function LedgerRow({ r }: { r: Row }) {
     <div className={cn("row border-t border-line", line)}>{proj}{sess(mark, dim(text))}{end}</div>
   if (r.lost) return srow(<Badge role="problem">lost</Badge>, "transcript pruned before analysis — unrecoverable")
   if (r.empty) return srow(<Badge>empty</Badge>, "empty session — nothing to analyze")
+  // #116: parked after repeated failed runs; another run will not retry it
+  if (r.fail) return srow(<Badge role="problem">failed</Badge>, "analysis failed 3 runs running — retried when the prompt changes or the session grows")
   if (r.pend) return srow(<Badge role="caution">pending</Badge>, "synced, not yet analyzed — run an analysis",
     // its entry is not observed yet: hatched, never an empty count
     <span title="not yet analyzed" className="h-3 w-24 shrink-0 self-center rounded-sm bg-(image:--hatch-fill)" />)

@@ -238,13 +238,18 @@ ANALYSIS_SIGS = (
 # display order; the what-prompt's section names as prose) are pinned by drift
 # tests instead —
 # detect divergence, don't prevent it (the model-pin pattern).
-STATUSES = ("pending", "partial", "done", "empty", "lost")
+STATUSES = ("pending", "partial", "done", "empty", "lost", "failed")
 # Selectable = retryable, i.e. awaiting (re)analysis — which is why the
 # what-view rendering `partial` as "synced, not yet analyzed" is deliberate,
 # not an oversight.
 SELECTABLE = ("pending", "partial")
 SELECTABLE_SQL = "(" + ", ".join(f"'{s}'" for s in SELECTABLE) + ")"
 LOST = "lost"  # what serve.py reads: no parent raw records, no cached extract (#79)
+# #116: MAX_FAILS failed runs in a row park a session `failed` under that
+# prompt version. A new prompt or a grown transcript retries it; a limit
+# pause never counts. Not `lost`: its records are there, the call fails.
+FAILED = "failed"
+MAX_FAILS = 3
 # tool_events.consumer_type (ticket #42) — classify() emits exactly these
 CONSUMER_TYPES = ("skill", "mcp", "cli", "shell", "builtin")
 SKILL = "skill"  # the member the how-trail selects by name — never by index
@@ -513,6 +518,8 @@ def invalidate_grown(conn, work_dir):
                 f.unlink()
         if reaudit:
             conn.execute("UPDATE sessions SET status='pending' WHERE id=?", (sid,))
+        if status == FAILED:   # new material: a fresh run of tries (#116)
+            conn.execute("UPDATE sessions SET status='partial', fails=0 WHERE id=?", (sid,))
     conn.commit()
 
 
@@ -1080,6 +1087,16 @@ def _mark(conn, sid, status):
     conn.commit()
 
 
+def _fail(conn, sid):
+    """One failed run (#116): `partial` to retry, or parked `failed` once it
+    is the MAX_FAILS-th in a row under the current prompt version."""
+    conn.execute("UPDATE sessions SET fails = CASE WHEN fail_version IS ? THEN fails + 1"
+                 " ELSE 1 END, fail_version = ? WHERE id=?", (PROMPT_VERSION, PROMPT_VERSION, sid))
+    conn.execute("UPDATE sessions SET status = CASE WHEN fails >= ? THEN ? ELSE 'partial' END"
+                 " WHERE id=?", (MAX_FAILS, FAILED, sid))
+    conn.commit()
+
+
 def insert_results(conn, session, skip, md, what_version, model):
     """The audit row for one completed session. Shared by the analysis run
     and the backfill history import (ticket #20) — which is why prompt
@@ -1107,7 +1124,7 @@ def process_session(conn, work_dir, session, model_runner):
     try:
         parts = extract_session(conn, work_dir, sid)
     except ExtractionFailed:
-        _mark(conn, sid, "partial")
+        _fail(conn, sid)
         return
     if not parts:
         _mark(conn, sid, "empty")
@@ -1118,7 +1135,7 @@ def process_session(conn, work_dir, session, model_runner):
         text = call_cached(model_runner, what_prompt(part.read_text()),
                             what_dir / f"{part.stem}.md")
         if text is None:
-            _mark(conn, sid, "partial")
+            _fail(conn, sid)
             return
         what_texts.append(text)
 
@@ -1127,7 +1144,7 @@ def process_session(conn, work_dir, session, model_runner):
         md = call_cached(model_runner, MERGE_PROMPT + "\n\n" + joined,
                           what_dir / f"{sid}.merged.md")
         if md is None:
-            _mark(conn, sid, "partial")
+            _fail(conn, sid)
             return
     else:
         md = what_texts[0]
@@ -1140,7 +1157,7 @@ def process_session(conn, work_dir, session, model_runner):
     # also calls with a size that is archive metadata, not a measurement —
     # an imported session keeps a NULL watermark and is never re-audited on
     # size grounds, since nothing records what its audit actually saw.
-    conn.execute("UPDATE sessions SET audited_size = size WHERE id=?", (sid,))
+    conn.execute("UPDATE sessions SET audited_size = size, fails = 0 WHERE id=?", (sid,))
     _mark(conn, sid, "done")
 
 
@@ -1494,7 +1511,7 @@ def compact(conn, work_dir, report):
     """Compaction (ADR-0034, ticket #92): delete the raw records of every
     session whose newest record is older than the raw limit, unless a
     current deriver still has it due or the what-pass holds it
-    pending/partial — those are counted as held. Per session, one
+    pending/partial/failed — those are counted as held. Per session, one
     transaction: its raw records go, its `raw` derived rows (records index
     included) become `compacted`, and its cached extract and part outputs
     are deleted; the registry row and audit row stay. A session with no
@@ -1528,7 +1545,8 @@ def compact(conn, work_dir, report):
                                  " GROUP BY session_id").fetchall():
         if sid not in newest or newest[sid] >= cutoff:
             continue
-        if (status.get(sid) in SELECTABLE or sid in rewritten
+        # a parked session (#116) keeps its records for the next prompt's retry
+        if (status.get(sid) in (*SELECTABLE, FAILED) or sid in rewritten
                 or any(state.get((k, sid), 0) < top for k in keys)):
             report["held"] += 1
             continue
@@ -1637,6 +1655,10 @@ def _run_jobs(root, db_path, work_dir, model_runner, claude_dir, projects_dir,
                 _notify(f"{len(rows)} breakage(s) — {breakage_text(rows[0])}")
 
     def what_pass():
+        # #116: a parked session gets a fresh run of tries under a new prompt
+        conn.execute("UPDATE sessions SET status='partial' WHERE status=?"
+                     " AND fail_version IS NOT ?", (FAILED, PROMPT_VERSION))
+        conn.commit()
         classify_and_extract(conn, work_dir)
         todo = conn.execute(
             "SELECT id, project, transcript_path FROM sessions"

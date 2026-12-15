@@ -188,6 +188,49 @@ class AnalyzeTest(DbHelpers, unittest.TestCase):
         self.assertEqual(self.session_statuses()["sess-refuse"], "done")
         self.assertEqual(self.audit_rows()["sess-refuse"]["markdown"], ENTRY_A)
 
+    # #116 (option 3): a part that fails MAX_FAILS runs in a row is parked
+    # `failed` under the prompt version it failed on, not retried nightly.
+    def fail_runs(self, sid, n):
+        for _ in range(n):
+            self.run_pipeline(StubRunner([""]))
+        return self.session_statuses()[sid]
+
+    def test_three_failed_runs_park_a_session_until_the_prompt_changes(self):
+        write_transcript(self.proj / "sess-stuck.jsonl", FIXTURE_TURNS)
+        self.assertEqual(self.fail_runs("sess-stuck", 2), "partial")
+        self.assertEqual(self.fail_runs("sess-stuck", 1), "failed")
+
+        stub = StubRunner([])
+        self.run_pipeline(stub)   # parked: no call is spent on it
+        self.assertEqual((stub.calls, self.session_statuses()["sess-stuck"]), ([], "failed"))
+
+        with unittest.mock.patch.object(analyze, "PROMPT_VERSION", "what-v99"):
+            self.run_pipeline(StubRunner([ENTRY_A]))   # a new prompt retries it
+        self.assertEqual(self.session_statuses()["sess-stuck"], "done")
+        self.assertEqual(self.audit_rows()["sess-stuck"]["markdown"], ENTRY_A)
+
+    def test_a_limit_pause_does_not_count_toward_the_bound(self):
+        write_transcript(self.proj / "sess-paused.jsonl", FIXTURE_TURNS)
+        self.fail_runs("sess-paused", 2)
+        self.run_pipeline(StubRunner([LimitExhausted("usage limit reached")]))
+        self.assertEqual(self.session_statuses()["sess-paused"], "partial")
+        self.assertEqual(self.fail_runs("sess-paused", 1), "failed")
+
+    def test_a_success_clears_the_failure_count(self):
+        write_transcript(self.proj / "sess-flaky.jsonl", FIXTURE_TURNS)
+        self.fail_runs("sess-flaky", 2)
+        self.run_pipeline(StubRunner([ENTRY_A]))
+        self.assertEqual(self.session_statuses()["sess-flaky"], "done")
+        self.assertEqual(self.rows("SELECT fails FROM sessions WHERE id='sess-flaky'"), [{"fails": 0}])
+
+    def test_a_parked_session_that_grows_is_retried(self):
+        path = self.proj / "sess-grew.jsonl"
+        write_transcript(path, FIXTURE_TURNS[:2])
+        self.assertEqual(self.fail_runs("sess-grew", 3), "failed")
+        write_transcript(path, FIXTURE_TURNS)   # new material: worth a fresh try
+        self.run_pipeline(StubRunner([ENTRY_A]))
+        self.assertEqual(self.session_statuses()["sess-grew"], "done")
+
     def test_gate_rejection_is_logged_to_stderr(self):
         """Ticket #79: a rejected what-pass output was silent and retried
         every night unseen. One stderr line names the cache file (session +
@@ -2414,6 +2457,19 @@ class CompactionTest(DbHelpers, unittest.TestCase):
         self.assertEqual(self.provenance("sess-old"),
                          {"records_index": ["compacted"] * 2, "usage": ["compacted"]})
         self.assertEqual(self.provenance("sess-new")["usage"], ["raw"])
+
+    def test_a_parked_session_past_the_limit_is_held(self):
+        """#116: a `failed` session is retried when the prompt changes, which
+        needs its records, so compaction holds it like a pending one."""
+        self.write("sess-f", self.OLD)
+        self.run_pipeline("0", StubRunner([""]))   # 0: never compacts, partial
+        with sqlite3.connect(self.db) as w:
+            w.execute("UPDATE sessions SET status='failed', fails=3, fail_version=?",
+                      (analyze.PROMPT_VERSION,))
+        self.run_pipeline("90", StubRunner([]))
+        self.assertEqual(self.session_statuses(), {"sess-f": "failed"})
+        self.assertTrue(self.raw("sess-f"))
+        self.assertEqual(self.health()[1], {"raw_days": 90, "held": 1})
 
     def test_a_due_or_pending_session_past_the_limit_is_held_and_reported(self):
         self.write("sess-a", self.OLD)  # audited, but a deriver still has it due

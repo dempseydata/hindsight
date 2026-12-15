@@ -22,11 +22,13 @@ CREATE TABLE IF NOT EXISTS sessions (
   date TEXT,
   cli_version TEXT,
   size INTEGER,
-  status TEXT NOT NULL DEFAULT 'pending',  -- pending -> done | empty | lost; partial = retryable
+  status TEXT NOT NULL DEFAULT 'pending',  -- pending -> done | empty | lost | failed; partial = retryable
   skipped_records INTEGER,  -- also the substrate-scanned marker: NULL = never scanned
   audited_size INTEGER,  -- transcript size the audit entry covers (#73); NULL = never audited
   folder_identity INTEGER,  -- workspace folder inode at SessionStart (ADR-0018); NULL = no hook row
-  attribution_source TEXT  -- 'hook' | 'operator' | NULL meaning name-only (ADR-0018)
+  attribution_source TEXT,  -- 'hook' | 'operator' | NULL meaning name-only (ADR-0018)
+  fails INTEGER NOT NULL DEFAULT 0,  -- failed runs in a row under fail_version (#116)
+  fail_version TEXT  -- the prompt version those runs failed under; NULL = never failed
 );
 CREATE TABLE IF NOT EXISTS audit (
   session_id TEXT PRIMARY KEY REFERENCES sessions(id),
@@ -194,7 +196,9 @@ def init_db(db_path):
                        ("tool_events", "agent_id TEXT"),
                        ("usage", "agent_id TEXT"),
                        ("command_grains", "agent_id TEXT"),
-                       ("tool_events", "error_text TEXT")):
+                       ("tool_events", "error_text TEXT"),
+                       ("sessions", "fails INTEGER NOT NULL DEFAULT 0"),  # #116
+                       ("sessions", "fail_version TEXT")):
         if col.split()[0] not in {r[1] for r in conn.execute(f"PRAGMA table_info({table})")}:
             conn.execute(f"ALTER TABLE {table} ADD COLUMN {col}")
     if v < 1:

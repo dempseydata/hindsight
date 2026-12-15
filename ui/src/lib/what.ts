@@ -7,7 +7,7 @@ import { DATA, delta, inProj, inWin, priorWin, selDays } from "./filter"
 export type Section = { name: string; n: number; items: string[]; para: boolean }
 export type Row = {
   id: string; p: string; d: string | null; skip?: number | null; adr?: number | null; sub?: number
-  lost?: number; empty?: number; pend?: number; raw?: string; title?: string; sections?: Section[]; cont?: string
+  lost?: number; empty?: number; pend?: number; fail?: number; raw?: string; title?: string; sections?: Section[]; cont?: string
 }
 type Counts = { actions: number; decisions: number; adrs: number }
 export type Key = "sessions" | keyof Counts
@@ -76,7 +76,7 @@ export function figures(vis: Row[]) {
   // undated rows can't be windowed: in view always, in the prior window never (ADR-0030 §8)
   const prev = pw && totals(ROWS.filter(r => r.d && inProj(r.p) && pw(r.d)))[0]
   const n = (f: (r: Row) => unknown) => sess.filter(f).length
-  const dim = ([["awaiting analysis", n(r => r.pend)], ["unrecoverable", n(r => r.lost)]] as const)
+  const dim = ([["awaiting analysis", n(r => r.pend)], ["analysis failed", n(r => r.fail)], ["unrecoverable", n(r => r.lost)]] as const)
     .filter(([, v]) => v).map(([w, v]) => `${v} ${w}`).join(" · ")
   const by = dayCounts(), days = selDays(FIRST)
   return KEYS.map(([k, label]) => ({

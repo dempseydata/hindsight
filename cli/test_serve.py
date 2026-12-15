@@ -685,6 +685,20 @@ class ServerTest(unittest.TestCase):
                 self.assertNotIn("Shipped the widget", body)
                 self.assertNotIn("o-card", body)
 
+    def test_a_parked_session_reads_failed_not_pending(self):
+        """#116: a session parked after repeated failed runs has no entry,
+        but it is not awaiting analysis: another run will not retry it."""
+        def status(v):   # the class shares one store: put s7 back after
+            with sqlite3.connect(self.db) as w:
+                w.execute("UPDATE sessions SET status=? WHERE id='s7'", (v,))
+        status("failed")
+        self.addCleanup(status, "done")   # as fixture_db stores it
+        conn = serve.open_db(self.db)
+        by_id = {r["id"]: r for r in serve.what_data(conn) if "cont" not in r}
+        conn.close()
+        self.assertEqual(by_id["s7"]["fail"], 1)
+        self.assertNotIn("pend", by_id["s7"])
+
     def test_what_data_order_and_shape(self):
         conn = serve.open_db(self.db)
         rows = serve.what_data(conn)

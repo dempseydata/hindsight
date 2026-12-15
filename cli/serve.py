@@ -62,7 +62,7 @@ from pathlib import Path
 # already resolve cli/ — no path insert needed (the #50 shadowing lesson).
 import how
 from home import loopback_host
-from analyze import (DEFAULT_PROJECTS_DIR, DEFAULT_DB, LOST, REPO,  # noqa: E402 — one authority on paths
+from analyze import (DEFAULT_PROJECTS_DIR, DEFAULT_DB, FAILED, LOST, REPO,  # noqa: E402 — one authority on paths
                      BREAKAGE_COLS, SECTIONS, SIDE_REQUESTS, audit_title, breakage_text,
                      day_sql, local_day, session_day)
 from score import BOUNDS, BOUNDS_V2  # noqa: E402 — narrative group names; eval/ on sys.path via analyze
@@ -309,6 +309,8 @@ def what_data(conn):
             r["lost"] = 1
         elif status == "empty":  # #2: nothing extractable, never an audit row
             r["empty"] = 1
+        elif status == FAILED and pend:  # #116: parked, not awaiting a run
+            r["fail"] = 1
         elif pend:
             r["pend"] = 1
         elif not skip:
@@ -321,7 +323,7 @@ def what_data(conn):
         active = days.get(sid) if date else None
         if active:
             r["d"] = first = active[0]
-            flags = {k: 1 for k in ("skip", "pend", "lost", "empty") if r.get(k)}
+            flags = {k: 1 for k in ("skip", "pend", "lost", "empty", "fail") if r.get(k)}
             for day in active[1:]:   # day N counts calendar days, not resumes
                 n = (datetime.date.fromisoformat(day)
                      - datetime.date.fromisoformat(first)).days + 1

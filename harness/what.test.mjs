@@ -354,3 +354,23 @@ test("a failed /api/what names what failed", async () => {
   await page.getByText("could not load What's sessions").waitFor();
   await ctx.close();
 });
+
+test("#116: a parked session reads failed, in the problem role, and counts under sessions", async () => {
+  const { ctx, page } = await open();
+  let id;
+  await page.route("**/api/what", async r => {
+    const rows = await (await r.fetch()).json();
+    id = rows.find(x => x.pend && !x.cont).id;
+    for (const x of rows) if (x.id === id) { delete x.pend; x.fail = 1; }
+    await r.fulfill({ json: rows });
+  });
+  await page.goto(`${full.url}/what`);
+  await page.getByText("analysis failed 3 runs running — retried when the prompt changes or the session grows").first().waitFor();
+  const b = page.locator("#ledger span:not(:has(*))", { hasText: /^failed$/ }).first();
+  const want = await page.evaluate(() => {
+    const i = document.createElement("i"); i.style.color = "var(--problem)"; document.body.append(i); return getComputedStyle(i).color;
+  });
+  assert.equal(await b.evaluate(el => getComputedStyle(el).color), want);
+  assert.ok(id);
+  await ctx.close();
+});

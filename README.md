@@ -1,22 +1,24 @@
 # Hindsight
 
-Local observability over Claude Code history, built for a solo, skill-heavy operator: **what** was done, **where** the tokens went, and **how** the process ran. Read-only, stdlib-only Python over SQLite, derived entirely from the transcripts and telemetry already on the machine. Hindsight keeps every copy on the machine; data reaches Anthropic only through Claude sessions you run ([ADR-0042](docs/adr/0042-the-local-only-rule-forbids-a-second-store-not-the-api.md)).
+Local observability over Claude Code history, built for a solo, skill-heavy operator: **what** was done, **where** the tokens went, and **how** the process ran. Read-only, stdlib-only Python over SQLite, served as a prebuilt React dashboard, derived entirely from the transcripts and telemetry already on the machine. Hindsight keeps every copy on the machine; data reaches Anthropic only through Claude sessions you run ([ADR-0042](docs/adr/0042-the-local-only-rule-forbids-a-second-store-not-the-api.md)).
 
 **What — the cross-project session ledger.** One row per session: what was done and what was decided, setup changes, with the evidence a click away. Sessions the model pass judged trivial are left out by default, and a note under the chips says how many; Where still counts their tokens. A session run in a worktree is filed under its parent project, in every view.
 
-![The what view: per-day session ledger across projects](docs/screenshots/what.png)
+![The what view: the sessions-per-day heatmap with its pending-analysis flag, the stat cards, and the per-day session ledger across projects](docs/screenshots/what.png)
 
 **Where — the token dashboard.** Cache economics, consumer league (skills / MCP / CLI), models and latency, reliability, and the sunk cost every session pays at start.
 
-![The where view: token dashboard with consumer league and sunk-cost ledger](docs/screenshots/where.png)
+![The where view: tokens per day with the key-figure cards and their trend sparks, then the consumer league](docs/screenshots/where.png)
 
 Every error count in the league has the errors behind it. Opening a consumer's row lists them grouped by their error line, count-first, with the verbatim text and the session behind each occurrence one click away; a category chip carries its in-window error count whether it is on or off, so a switched-off category's errors are stated, never silent. An error whose transcript was pruned before capture is counted and read as *text not captured* — unknown is never zero.
 
-![A consumer row opened in the league, four projects in view: ten errors grouped by error line, the category chips carrying their error counts](docs/screenshots/errors.png)
+![A consumer row opened in the league: its errors grouped by error line, its tools and the projects behind its calls, the category chips carrying their error counts](docs/screenshots/errors.png)
 
 **How — the process trail.** One project's declared process beside what actually happened: phase runs, a model-written current-state card (what stands, what was superseded, what is next, each line traceable to a run or an ADR), and the mechanical trail behind it. The project selector lists folders that exist under the workspace root today. The declared process is the project's root `local-process.md` if it has one, else the house master named under `## Process` in `~/.claude/CLAUDE.md`. Work that matches no declared stage is off-script, and it is shown rather than hidden: listed beside the stated process, tallied on every run, and forming runs of its own when nothing declared was going on.
 
-![The how view: declared process beside the phase-run trail, with the off-script events listed](docs/screenshots/how.png)
+![The how view: the current-state card, the declared process beside the phase-run trail, and the off-script events listed](docs/screenshots/how.png)
+
+The screenshots are taken from the synthetic fixture store the tests use (`cli/test_helpers.py`), never from real session data.
 
 ## What it is for
 
@@ -30,7 +32,7 @@ Why it exists, who reads this repo, how it was built and what was reversed along
 
 ## Run it
 
-macOS is assumed throughout: the background pieces are launchd jobs, and no other platform's equivalent has been written. Requirements: `python3` (3.9+ verified; stdlib only, so no pip and no venv) and the `claude` CLI on PATH. Hindsight ships as a Claude Code plugin; the repo is its own marketplace (ADR-0036). The v1 clone-and-run route was proven on a clean environment before publication; the plugin route below has not yet had that run.
+macOS is assumed throughout: the background pieces are launchd jobs, and no other platform's equivalent has been written. Requirements: `python3` (3.9+ verified; stdlib only, so no pip and no venv) and the `claude` CLI on PATH. The dashboard ships prebuilt in `cli/app/`, so running it needs no Node; only rebuilding it from `ui/` does (`cd ui && npm ci && npm run build`). Hindsight ships as a Claude Code plugin; the repo is its own marketplace (ADR-0036). The v1 clone-and-run route was proven on a clean environment before publication; the plugin route below has not yet had that run.
 
 1. **Install.** In Claude Code, `/plugin marketplace add dempseydata/hindsight`, then `/plugin install hindsight@hindsight`. Then run `/hindsight:ops install`. It points `~/.hindsight/current` at the installed plugin and writes both launchd jobs (the ingest listener and the nightly analysis) against it, with the interpreter it ran under. It is idempotent, and replaces v1's plists in place. Everything that must outlive a plugin update lives in **Hindsight home**, `~/.hindsight/` (`HINDSIGHT_HOME` overrides): the database, the logs and `current`. Nothing deletes it: `/hindsight:ops uninstall` removes the jobs and `current` and prints the one manual command that would. Coming from v1: `/hindsight:ops install --from <v1 clone>/local-data/hindsight.db` moves the database in once, and refuses if one is already there; it also lists the v1 hook entries to delete from `~/.claude/settings.json`, which it never edits.
 2. **Analyse.** The nightly runs at 03:00. To run it now, use `python3 ~/.hindsight/current/cli/analyze.py`. It creates the database if needed, syncs every transcript under `~/.claude/projects`, and runs the model pass over them. With no transcripts at all it completes cleanly (exit 0). The first run is also the backfill. Months of existing history go through the same pipeline, so it may hit your subscription's usage limits and pause. That pause is by design: unfinished sessions stay pending, and the next run resumes where it left off. A session whose newest record was captured in the last five minutes is live, and its model pass waits for a later run; if `claude` is not resolvable, or its login has expired, model calls take the same pause: one stderr line naming the reason, exit 0, and the mechanical scans still land.

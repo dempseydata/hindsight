@@ -457,8 +457,11 @@ class ServerTest(unittest.TestCase):
         # DNS rebinding: the views are the whole store, readable same-origin by a rebound page.
         c = http.client.HTTPConnection("127.0.0.1", self.port)
         try:
-            c.request("GET", "/what", headers={"Host": f"attacker.example:{self.port}"})
-            self.assertEqual(c.getresponse().status, 403)
+            for path in ("/what", "/api/what"):
+                c.request("GET", path, headers={"Host": f"attacker.example:{self.port}"})
+                r = c.getresponse()
+                self.assertEqual(r.status, 403, path)
+                self.assertNotIn(b"Shipped", r.read())
         finally:
             c.close()
         c = http.client.HTTPConnection("127.0.0.1", self.port)
@@ -508,7 +511,7 @@ class ServerTest(unittest.TestCase):
         self.assertEqual(r.getheader("Location"), "/what")
 
     def test_views_render_chrome(self):
-        for view in ("what", "where"):
+        for view in ("where",):   # What's shell is the bundle's (/api/shell, #169)
             r, body = self.get(f"/{view}")
             self.assertEqual(r.status, 200)
             self.assertIn("--o-bg", body)            # tokens.css inlined
@@ -521,7 +524,7 @@ class ServerTest(unittest.TestCase):
         """#83 (ADR-0017): three-state theme pin — the toggle button and the
         pre-paint pin script render in every view; the light token set rides
         in the inlined contract behind the media guard and the pin blocks."""
-        for view in ("what", "where", "how"):
+        for view in OLD_VIEWS:
             _, body = self.get(f"/{view}")
             self.assertIn('<button id="theme"></button>', body)
             self.assertIn('localStorage.getItem("theme")', body)
@@ -533,7 +536,7 @@ class ServerTest(unittest.TestCase):
         """#51 (ADR-0029 §5, §8; ADR-0030 §6): the inlined contract carries
         the card grammar's tokens in all four theme blocks at #45's values,
         the stat-card and card shape tokens, and the amber/caution rule."""
-        for view in ("what", "where", "how"):
+        for view in OLD_VIEWS:
             _, body = self.get(f"/{view}")
             css = body[body.index("<style>"):]
             blocks = contract_blocks(css)
@@ -680,20 +683,40 @@ class ServerTest(unittest.TestCase):
         self.assertIn("nope declares no process", body)
         self.assertIn("active days", body)              # tally on invalid too
 
-    def test_what_view_embeds_ledger(self):
-        _, body = self.get("/what")
-        self.assertIn('"title": "Shipped the widget"', body)
-        self.assertIn('"adr": 2', body)
-        self.assertIn('"skip": 1', body)           # SKIP rows ride along
-        self.assertIn('"raw"', body)               # #38 row tolerated
-        self.assertIn('id="ledger"', body)
-        self.assertIn('"lost": 1', body)
-        self.assertIn("unrecoverable", body)      # #78 one-liner + summary term
-        self.assertIn('"empty": 1', body)          # #2 empty row rides along
-        self.assertIn('"sub": 1', body)            # #13 subagent note
-        self.assertIn("subagents", body)           # what.js renders the note
-        self.assertNotIn('"title": "Shipped the widget"',
-                         self.get("/where")[1])    # blob is what-view only
+    def test_what_json_is_what_data(self):
+        """#170 (W1): /api/what serves what_data as JSON — the ledger rows the
+        old page embedded, SKIP, refusal, lost, empty and subagent rows
+        included; a hidden project's rows are untouched (ADR-0009)."""
+        r, body = self.get("/api/what")
+        self.assertEqual((r.status, r.getheader("Content-Type")), (200, "application/json"))
+        rows = json.loads(body)
+        conn = serve.open_db(self.db)
+        self.assertEqual(rows, serve.what_data(conn))
+        conn.close()
+        by_id = {x["id"]: x for x in rows if "cont" not in x}
+        self.assertEqual(by_id["s1"]["title"], "Shipped the widget")
+        self.assertEqual(by_id["s1"]["adr"], 2)
+        self.assertEqual(by_id["s2"]["skip"], 1)          # SKIP rows ride along
+        self.assertIn("raw", by_id["s3"])                 # #38 row tolerated
+        self.assertEqual(by_id["s8"]["lost"], 1)          # #78
+        self.assertEqual(by_id["s9"]["empty"], 1)         # #2
+        self.assertEqual(by_id["s1"]["sub"], 1)           # #13
+        self.assertEqual(by_id["s1"]["sections"][0]["name"], "Did")   # stored header untouched
+        self.assertIn("Paragraph entry", body)            # pruned is hidden, its rows are not
+
+    def test_what_serves_the_bundle_not_server_html(self):
+        """#170 (W1, ADR-0047 §3): /what and its preview /app/what serve the
+        bundle's index.html with the live tokens; no ledger text is in the
+        page, so model text never reaches HTML (the old blob-escape rule)."""
+        _, app = self.get("/app/")
+        for path in ("/what", "/app/what"):
+            with self.subTest(path=path):
+                r, body = self.get(path)
+                self.assertEqual((r.status, r.getheader("Content-Type")), (200, "text/html; charset=utf-8"))
+                self.assertEqual(body, app)
+                self.assertIn(serve.TOKENS_CSS.read_text(), body)
+                self.assertNotIn("Shipped the widget", body)
+                self.assertNotIn("o-card", body)
 
     def test_what_data_order_and_shape(self):
         conn = serve.open_db(self.db)
@@ -740,12 +763,30 @@ class ServerTest(unittest.TestCase):
                          ["2026-08-02"])
 
     def test_blob_cannot_open_a_script_comment(self):
-        """A model's text holding `<!--<script>` must not reach the inline
-        script raw: the HTML parser would enter script-data-escaped state
-        and swallow the page's own closing tag (handover preflight, #57)."""
-        _, body = self.get("/what")
-        self.assertNotIn("<!--", body)
-        self.assertIn(r"\u003c!--\u003cscript>", body)
+        """A tool's error text holding `<!--<script>` must not reach Where's
+        inline script raw: the HTML parser would enter script-data-escaped
+        state and swallow the page's own closing tag (handover preflight, #57)."""
+        with tempfile.TemporaryDirectory() as tmp:
+            db = Path(tmp) / "hindsight.db"
+            fixture_db(db)
+            conn = sqlite3.connect(db)
+            conn.execute("""INSERT INTO tool_events (session_id, tool_use_id, name, at,
+                consumer_type, consumer, is_error, error_text) VALUES ('s3', 'tx', 'Bash',
+                '2026-08-03T10:02:00Z', 'cli', 'x', 1, 'oops <!--<script>')""")
+            conn.commit()
+            conn.close()
+            server = serve.make_server(0, db, tmp)
+            threading.Thread(target=server.serve_forever, kwargs={"poll_interval": 0.01}, daemon=True).start()
+            try:
+                c = http.client.HTTPConnection("127.0.0.1", server.server_address[1])
+                c.request("GET", "/where")
+                body = c.getresponse().read().decode()
+                c.close()
+            finally:
+                server.shutdown()
+                server.server_close()
+        self.assertNotIn("<!--<script>", body)
+        self.assertIn(r"oops \u003c!--\u003cscript>", body)
 
     def test_where_view_embeds_blob(self):
         _, body = self.get("/where")
@@ -1055,7 +1096,7 @@ class ServerTest(unittest.TestCase):
         self.assertEqual(data["sessions"], 9)
 
     def test_hidden_chip_renders_marked_with_a_reveal_toggle(self):
-        for view in ("what", "where"):
+        for view in ("where",):
             _, body = self.get(f"/{view}")
             self.assertIn('<button data-p="pruned" data-hidden>', body)
             self.assertIn('<button data-p="big">', body)
@@ -1068,8 +1109,6 @@ class ServerTest(unittest.TestCase):
             self.assertIn("#chips button[data-hidden] { display: none; }", body)
             self.assertIn('classList.toggle("reveal", S.reveal)', body)
             self.assertIn("S.active.delete(b.dataset.p)", body)
-        # a hidden project's ledger rows are untouched
-        self.assertIn("Paragraph entry", self.get("/what")[1])
 
     def test_no_reveal_toggle_when_nothing_is_hidden(self):
         """A db no run has observed yet hides nothing — presence is stored,
@@ -1090,7 +1129,7 @@ class ServerTest(unittest.TestCase):
             threading.Thread(target=server.serve_forever, kwargs={"poll_interval": 0.01}, daemon=True).start()
             try:
                 c = http.client.HTTPConnection("127.0.0.1", port)
-                c.request("GET", "/what")
+                c.request("GET", "/where")
                 body = c.getresponse().read().decode()
                 c.close()
             finally:
@@ -1106,7 +1145,7 @@ class ServerTest(unittest.TestCase):
         chip comes back active only with the reveal state that showed it
         (ADR-0009). The how-view has no filter chrome, but its ?p= writes
         the active chip, so the project looked at is selected on return."""
-        for view in ("what", "where"):
+        for view in ("where",):   # the bundle's port: harness filter.test.mjs, ui.test.mjs W8/W9
             _, body = self.get(f"/{view}")
             self.assertIn('sessionStorage.setItem("filter"', body)
             self.assertIn('sessionStorage.getItem("filter")', body)
@@ -1118,36 +1157,27 @@ class ServerTest(unittest.TestCase):
 
     def test_chart_columns_keyboard_accessible(self):
         """Ticket #50 P2: day columns and cells are focusable buttons with
-        an Enter/Space handler — presets are not the only time filter."""
-        for view in ("what", "where"):
+        an Enter/Space handler — presets are not the only time filter.
+        What's heatmap: harness ui.test.mjs, W13."""
+        for view in ("where",):
             _, body = self.get(f"/{view}")
             self.assertIn('tabindex="0" role="button"', body)
             self.assertIn('addEventListener("keydown"', body)
 
     def test_header_visual_per_view_over_one_day_set(self):
-        """ADR-0028 (#35): the what view mounts a session heatmap keyed by
-        four radio stat cards where the where view mounts the token chart; the
-        selection is one set of days on both, saved with the filter, and
-        the rendered vocabulary is actions / decisions, never did / decided
-        (the stored headers and the blob keep Did / Decided)."""
-        _, what = self.get("/what")
+        """ADR-0028 (#35): the where view mounts the token chart over the one
+        day set, saved with the filter. What's heatmap and its four key
+        figures, and the actions / decisions vocabulary, are checked on the
+        bundle (harness ui.test.mjs, #170); /api/what keeps Did / Decided."""
         _, where = self.get("/where")
-        self.assertIn("function renderHeat()", what)
-        self.assertNotIn("function renderChart()", what)
         self.assertIn("function renderChart()", where)
         self.assertNotIn("function renderHeat()", where)
-        self.assertIn('id="wtiles"', what)
-        self.assertNotIn('id="wsum"', what)
-        self.assertIn('["adrs", "ADRs"]', what)
-        for body in (what, where):
-            self.assertIn("days: [...S.days]", body)      # the set rides sessionStorage
-            self.assertIn("toggleDay(col.dataset.date, e.shiftKey)", body)
-            self.assertIn("shift-click for a range", body)
-            self.assertNotIn("a second bar", body)
-            self.assertNotIn(" did \\u00b7", body)
-            self.assertNotIn("decided`", body)
-        self.assertIn('SECTION_LABEL = { Did: "Actions", Decided: "Decisions" }', what)
-        self.assertIn('"name": "Did"', what)                # stored header untouched
+        self.assertIn("days: [...S.days]", where)      # the set rides sessionStorage
+        self.assertIn("toggleDay(col.dataset.date, e.shiftKey)", where)
+        self.assertIn("shift-click for a range", where)
+        self.assertNotIn("a second bar", where)
+        self.assertNotIn(" did \\u00b7", where)
+        self.assertNotIn("decided`", where)
 
     def test_connection_is_read_only(self):
         conn = serve.open_db(self.db)
@@ -1167,7 +1197,7 @@ class ServerTest(unittest.TestCase):
                        " '2026-08-06', 'pending')")
         try:
             t0 = time.monotonic()
-            r, _ = self.get("/what")
+            r, _ = self.get("/api/what")
             self.assertEqual(r.status, 200)
             self.assertLess(time.monotonic() - t0, 2)
         finally:
@@ -1183,7 +1213,7 @@ class ServerTest(unittest.TestCase):
         pretitle = {"what": "synced through 2026-08-06 · 9 sessions",
                     "where": "synced through 2026-08-06 · 9 sessions",
                     "how": "synced through 2026-08-06"}
-        for view in VIEW_NAMES:
+        for view in OLD_VIEWS:
             with self.subTest(view=view):
                 _, body = self.get(f"/{view}")
                 marks = ['<header>', '<div class="o-topbar">', '<b class="o-brand">hindsight</b>',
@@ -1211,7 +1241,7 @@ class ServerTest(unittest.TestCase):
     def test_actions_slot_holds_the_window_controls_except_on_how(self):
         """#52: presets, clear and hide cache reads sit in the page header's
         actions slot on what and where; on how the slot is empty."""
-        for view in ("what", "where"):
+        for view in ("where",):
             _, body = self.get(f"/{view}")
             head = body[body.index('<div class="o-page-head">'):body.index("<main")]
             self.assertIn('<div class="o-actions" id="ctl">', head)
@@ -1229,8 +1259,7 @@ class ServerTest(unittest.TestCase):
         first card, titled with its glyph and the hint as subtitle, holding
         the chart mount; the view's own sections follow. Where's coverage
         line sits after the chips. On how the selector is the chip row."""
-        cards = {"what": ("calendar", "Sessions per day", 'id="wtiles"'),
-                 "where": ("chart-bar", "Tokens per day", 'id="tiles"')}
+        cards = {"where": ("chart-bar", "Tokens per day", 'id="tiles"')}
         for view, (glyph, title, content) in cards.items():
             with self.subTest(view=view):
                 _, body = self.get(f"/{view}")
@@ -1258,7 +1287,7 @@ class ServerTest(unittest.TestCase):
         """#52 (ADR-0029 §2, §4): the card chassis rides the shared chrome on
         every view — the card radius and elevation tokens, the 65px ruled
         header, 20px body — inside the 1320px container."""
-        for view in VIEW_NAMES:
+        for view in OLD_VIEWS:
             _, body = self.get(f"/{view}")
             css = body[body.index("<style>"):body.index("</style>")]
             for rule in ("border-radius: var(--o-radius-card)", "box-shadow: var(--o-elev)",
@@ -1271,7 +1300,7 @@ class ServerTest(unittest.TestCase):
         window, a dim line for the extras, a trend spark split into runs.
         Cost cards (where's four token cards and errors) hue their delta,
         up problem and down ok; every other delta is dim; caution never."""
-        for view, grid in (("what", "wtiles"), ("where", "tiles")):
+        for view, grid in (("where", "tiles"),):   # What's: harness ui.test.mjs (W12, #170)
             with self.subTest(view=view):
                 _, body = self.get(f"/{view}")
                 css = body[body.index("<style>"):body.index("</style>")]
@@ -1296,17 +1325,6 @@ class ServerTest(unittest.TestCase):
                 self.assertIn(".o-delta.o-down { color: var(--o-ok-text); }", css)
                 self.assertNotRegex(css, r"\.o-delta[^{]*\{[^}]*caution")
                 self.assertRegex(css, r"\.o-trend-spark \.area \{[^}]*fill-opacity: var\(--o-wash-spark\)")
-        _, what = self.get("/what")
-        css = what[what.index("<style>"):what.index("</style>")]
-        # what's four cards stay the radio group keying the heat; the pressed one wears a 2px top bar
-        self.assertIn('data-k="${c.k}" aria-pressed="${c.pressed}"', what)
-        self.assertIn("hs.statCard({ k, label: l, pressed: k === heatKey,", what)
-        self.assertRegex(css, r'button\.o-stat-card\[aria-pressed="true"\]::before \{[^}]*height: 2px;')
-        self.assertIn("unrecoverable", what)
-        # the analysis cards gap a day whose sessions are all pending
-        self.assertIn("if (!r.pend) c.live.add(r.id);", what)
-        # §8: undated rows can't be windowed — never counted in the prior window
-        self.assertIn("totals(ROWS.filter(r => r.d && hs.inProj(r.p) && pw(r.d)))[0]", what)
         _, where = self.get("/where")
         self.assertIn("(d ? win(d) : undated)", where)
         self.assertIn("t = sum(hs.inWin, true), prev = pw && sum(pw)", where)
@@ -1319,7 +1337,7 @@ class ServerTest(unittest.TestCase):
     def test_breakage_tier_is_a_filled_badge(self):
         """#52 (ADR-0030 §9): the tier is a filled badge on its banner —
         problem on the problem fill, informational on the ok fill."""
-        for view in VIEW_NAMES:
+        for view in OLD_VIEWS:
             _, body = self.get(f"/{view}")
             self.assertIn('<div class="breakage problem"><span class="o-badge o-problem">'
                           "problem</span>", body)
@@ -1357,93 +1375,11 @@ class ServerTest(unittest.TestCase):
         self.assertIn("<b>input-side tokens disagree</b>", body)
         self.assertNotIn("transcript shape changed", body)
 
-    def test_what_ledger_is_one_card_table(self):
-        """#54 (ADR-0029 §2, ADR-0030 §10): the ledger is one card-table —
-        a tinted uppercase header row, day headings as tinted group rows,
-        .75rem cells with the outer ones at the card's 20px — over the same
-        <details> rows, so the session anchor (ADR-0023) and its
-        outside-filter line are untouched."""
-        _, what = self.get("/what")
-        css = what[what.index("<style>"):what.index("</style>")]
-        self.assertIn('<div class="o-card o-card-table"><div class="o-card-table-head">'
-                      "<span>project</span><span>session</span><span>entry</span></div>"
-                      '<div id="ledger"></div></div>', what)
-        self.assertIn('out += `<h2 class="o-card-table-group">${day ?? "undated"}</h2>`', what)
-        self.assertNotIn('class="day"', what)
-        for sel in (r"\.o-card-table-head", r"\.o-card-table-group"):
-            self.assertRegex(css, sel + r"[^{]*\{[^}]*background: var\(--o-bg\);[^}]*"
-                                        r"text-transform: uppercase;")
-        self.assertRegex(css, r"\.o-card-table-row \{[^}]*display: grid;[^}]*"
-                              r"padding: \.75rem 20px;[^}]*column-gap: 1\.5rem;")
-        self.assertIn('<summary class="o-card-table-row">', what)
-        self.assertIn('<div class="row srow o-card-table-row">', what)
-        # the session anchor and the open-row handling, unchanged in substance
-        self.assertIn('querySelectorAll("#ledger details[open]")', what)
-        self.assertIn('document.querySelector(`#ledger details[data-id="${CSS.escape(want)}"]`)', what)
-        self.assertIn("el.open = true; el.scrollIntoView(); anchored = true;", what)
-        self.assertIn("is outside the current filter", what)
-
-    def test_what_status_marks_are_filled_badges(self):
-        """#54 (ADR-0029 §2, §8; #48): each session status is a filled badge
-        carrying its word before the row text — pending on caution, lost and
-        refused on problem; empty, the project, the continuation and
-        subagent notes and the ADR count on ok — the neutral grey read too
-        dark behind its text, so no record chip carries it."""
-        _, what = self.get("/what")
-        for role, word in (("caution", "pending"), ("problem", "lost"), ("problem", "refused"),
-                           ("ok", "empty")):
-            self.assertIn(f'<span class="o-badge o-{role}">{word}</span>', what)
-        for mark in ('<span class="o-badge o-ok" title="${esc(r.p)}">${esc(r.p)}</span>',
-                     '<span class="o-badge o-ok">${r.cont}</span>',
-                     '<span class="o-badge o-ok" title="subagent transcripts',
-                     '<span class="o-badge o-ok">${r.adr} ADR</span>'):
-            self.assertIn(mark, what)
-        for old in ('class="pchip"', 'class="cont"', 'class="adr"'):
-            self.assertNotIn(old, what)
-        self.assertNotIn('o-badge o-neutral', what)
-
-    def test_what_leaves_trivial_sessions_out_and_says_how_many(self):
-        """Trivial (what-pass SKIP) sessions are left out of what's ledger,
-        heat and cards; the chip note, after the hidden mention, counts the
-        ones the current filter leaves out. Where still counts their tokens."""
-        _, what = self.get("/what")
-        _, where = self.get("/where")
-        note = what[what.index('projects have no chip'):]
-        self.assertLess(note.index('<span id="trivial"></span>'), note.index("</p>"))
-        self.assertNotIn('id="trivial"', where)
-        self.assertIn("const ROWS = WHAT.filter(r => !trivial(r));", what)
-        self.assertIn("trivial session${nt === 1 ? \"\" : \"s\"} excluded", what)
-        self.assertNotIn('o-ok">trivial</span>', what)   # no trivial row is drawn
-
-    def test_help_popover_on_what_not_on_how(self):
-        """#54 (ADR-0029 §2, ADR-0030 §4, §5): what's `?` sits in the
-        Sessions per day card's actions, the hint stays its subtitle, and
-        the popover carries ADR-0028 §3's counting rule verbatim. The
-        platform popover opens and dismisses it (no script), floating at
-        --o-elev-float; the `?` is the fallback the glyph replaces."""
-        _, what = self.get("/what")
-        card = what[what.index('<div class="o-card">'):what.index('<div class="o-card-body">')]
-        self.assertLess(card.index('<p class="o-card-sub">click a day'),
-                        card.index('<div class="o-card-actions">'))
-        self.assertIn('<button class="o-help" popovertarget="whelp" aria-label="help">'
-                      '<span data-icon="help-circle" aria-hidden="true">?</span></button>'
-                      '<div class="o-pop" id="whelp" popover>', card)
-        pop = card[card.index('id="whelp" popover>'):]
-        pop = pop[pop.index(">") + 1:pop.index("</div>")]
-        adr = next((serve.REPO / "docs" / "adr").glob("0028-*.md")).read_text()
-        rule = next(ln for ln in adr.splitlines() if ln.startswith("3. "))[3:]
-        self.assertEqual(re.sub(r"<[^>]+>", "", pop), re.sub(r"\*\*|`", "", rule))
-        css = what[what.index("<style>"):what.index("</style>")]
-        self.assertRegex(css, r"\.o-pop \{[^}]*box-shadow: var\(--o-elev-float\);")
-        self.assertRegex(css, r"\.o-card-actions \{[^}]*margin-left: auto;")
-        self.assertNotIn("showPopover", what)
-        self.assertNotIn('class="o-help"', self.get("/how")[1])
-
     def test_icons_asset_inlined_with_its_tabler_notice(self):
         """#52 (ADR-0029 §7, ADR-0030 §2): every glyph of #47's table, keyed
         by its Tabler name, in one inlined asset whose header credits Tabler
         Icons; placeholders are filled as 16px stroke-2 inline SVG."""
-        for view in VIEW_NAMES:
+        for view in OLD_VIEWS:
             _, body = self.get(f"/{view}")
             notice = one_line(body[:body.index("const ICONS = {")][-600:])
             for part in ("3.48.0", "Paweł Kuna", "MIT", "derived from Tabler Icons"):
@@ -1463,8 +1399,9 @@ class ServerTest(unittest.TestCase):
 
     def test_breakage_banner_on_every_view_open_rows_only(self):
         """Issue #15: the open breakage row is a tier-coloured banner on
-        what, where and how; the acknowledged one is gone."""
-        for view in ("what", "where", "how"):
+        what, where and how; the acknowledged one is gone. What's is the
+        shell's (/api/shell, #169)."""
+        for view in OLD_VIEWS:
             _, body = self.get(f"/{view}")
             self.assertIn('class="breakage problem"', body, view)
             self.assertIn("assistant.message.usage present in 100% of records"
@@ -1475,6 +1412,7 @@ class ServerTest(unittest.TestCase):
 
 
 VIEW_NAMES = {"what": "list", "where": "chart-pie", "how": "route"}   # view → nav glyph
+OLD_VIEWS = ("where", "how")   # still server-assembled; /what is the bundle's (#170)
 # #47's glyph table, verbatim (spec #50), keyed by Tabler name (ADR-0030 §2)
 GLYPHS = {
     "list": "M9 6h11M9 12h11M9 18h11M5 6v.01M5 12v.01M5 18v.01",
@@ -1634,14 +1572,16 @@ class GuardsTest(unittest.TestCase):
             port = server.server_address[1]
             threading.Thread(target=server.serve_forever, kwargs={"poll_interval": 0.01}, daemon=True).start()
             try:
-                for view in ("what", "where", "how"):
+                for view in ("api/what", "what", "where", "how"):
                     c = http.client.HTTPConnection("127.0.0.1", port)
                     c.request("GET", f"/{view}")
                     r = c.getresponse()
                     body = r.read().decode()
                     c.close()
                     self.assertEqual(r.status, 200)
-                    if view != "how":
+                    if view == "api/what":
+                        self.assertEqual(json.loads(body), [])
+                    if view == "where":
                         self.assertIn('"range": [null, null]', body)
                 self.assertIn("synced through never", body)
                 self.assertIn("No project declares a process", body)

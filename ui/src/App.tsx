@@ -3,10 +3,18 @@ import { ChartPie, EyeOff, List, Monitor, Moon, Route, Sun } from "lucide-react"
 import { Finder } from "@/components/Finder"
 import { cn } from "@/lib/utils"
 import { DATA, S, applyPreset, choose, snapshot, subscribe, toggleChip, toggleReveal } from "@/lib/filter"
+import { trivialCount } from "@/lib/what"
+import { What } from "@/views/What"
 
 const VIEWS = [["what", List], ["where", ChartPie], ["how", Route]] as const
 // the view, picked from the pathname (ADR-0047 §3); "app" is the bare shell
-const VIEW = location.pathname.split("/").filter(Boolean).at(-1) ?? "app"
+export const VIEW = location.pathname.split("/").filter(Boolean).at(-1) ?? "app"
+// each view's page description, beside the synced line; Where and How
+// carry theirs over when they cut over (#171, #172)
+const DESC: Partial<Record<string, string>> = {
+  what: "token usage per session from OTel, else the transcript's — days without data render as gaps;"
+    + " pruned transcripts read unknown, never zero",
+}
 const seg = "rounded-md px-2 py-1 hover:text-bar-ink aria-pressed:bg-accent aria-pressed:text-on-accent"
 
 // The top-bar shell (ADR-0046 §2). How shows only the brand, the view tabs
@@ -28,9 +36,12 @@ export function App() {
         </div>
       </header>
       <main className="mx-auto flex max-w-7xl flex-col gap-3 px-4 py-4">
-        <p className="font-mono text-xs text-ink2">
-          {`synced through ${DATA.synced ?? "never"}${filters ? ` · ${DATA.sessions} sessions` : ""}`}
-        </p>
+        <div className="flex flex-wrap items-baseline gap-x-3 text-xs text-ink2">
+          <p className="font-mono">
+            {`synced through ${DATA.synced ?? "never"}${filters ? ` · ${DATA.sessions} sessions` : ""}`}
+          </p>
+          {DESC[VIEW] && <p>{DESC[VIEW]}</p>}
+        </div>
         {DATA.breakage.map(b => (
           <div key={b.id} className="rounded-lg border border-line bg-panel px-3 py-2 text-sm text-ink">
             <span className={cn("mr-2 rounded-sm px-1.5 py-0.5 font-mono text-xs",
@@ -42,6 +53,7 @@ export function App() {
           </div>
         ))}
         {filters && <FilterStrip shown={shown} />}
+        {VIEW === "what" && <What />}
       </main>
     </>
   )
@@ -102,6 +114,7 @@ function ThemePin() {
 // The page header's filter strip: chips filter, never switch (ADR-0009 for hidden).
 function FilterStrip({ shown }: { shown: string[] }) {
   const hidden = DATA.hidden.length
+  const trivial = VIEW === "what" ? trivialCount() : null
   return (
     <section className="flex flex-col gap-2 rounded-lg border border-line bg-panel px-4 py-3">
       <div role="group" aria-label="projects" className="flex flex-wrap gap-1.5">
@@ -124,6 +137,7 @@ function FilterStrip({ shown }: { shown: string[] }) {
           <button type="button" aria-pressed={S.reveal} onClick={toggleReveal}
             className="rounded-sm text-accent underline-offset-2 hover:underline">show hidden ({hidden})</button>
         </>}
+        {trivial != null && ` · ${trivial} trivial session${trivial === 1 ? "" : "s"} excluded`}
       </p>
     </section>
   )

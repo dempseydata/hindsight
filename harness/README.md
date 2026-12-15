@@ -20,7 +20,7 @@ Each route is measured four times: light and dark, each with motion on and with 
 | `offLoopback` | every request to a host other than loopback; empty is the pass |
 | `animations`, `stable` | reduced motion only: `getAnimations()` count, and whether two screenshots a second apart match (compared in memory, never written) |
 
-The figures come from the selectors in `FLOOR` in `floor.mjs`, keyed by the route's last path segment, so `/app/what` reads as `what`. A restyled view keeps those selectors or adds its own there.
+The bundle renders after its JSON arrives, so each measurement first waits for the view's first `FLOOR` selector. The figures come from the selectors in `FLOOR` in `floor.mjs`, keyed by the route's last path segment, so `/app/what` reads as `what`. A restyled view keeps those selectors or adds its own there.
 
 `python3 harness/serve_fixture.py [full|full-breakage|no-backlog|empty]` serves one of the stores on its own and prints its URL, for walking a scenario by hand. `full` has no open breakage, so the floor is measured without a transient banner; `full-breakage` is the same store with one open breakage, for walking the banner (S4).
 
@@ -31,6 +31,8 @@ cd harness && npm ci && npm run ui-test
 ```
 
 Node's own test runner (`node --test`), so no test framework is added. `filter.test.mjs` checks the filter helpers ported into the bundle (`ui/src/lib/filter.ts`) against worked examples; Node strips their types. `ui.test.mjs` drives the bundle's shell at `/app/` on the fixture stores (`full-breakage` and `empty`, each served by `serve_fixture.py`): S2, S5–S10 and the filter state carried between an old view and the shell, both ways. Rebuild the bundle first (`cd ui && npm run build`); the tests read the committed `cli/app/`. They stay outside `python3 -m unittest`.
+
+`what.test.mjs` drives the restyled What at `/what` (ticket #170) on the `full`, `no-backlog` and `empty` stores: W1's harness checks, W3–W13 and the session anchor. W12 compares its deltas with `baselines/deltas.json`, read through `deltas.mjs`'s `readDeltas`, which reads the old cards and the bundle's alike. `ui.test.mjs`'s old-view side uses `/where`, the old chrome left after What cut over.
 
 ## Baselines
 

@@ -114,7 +114,7 @@ test("S7: the theme pin keeps its three states across a reload", async () => {
 });
 
 test("S9: the window preset and clear store what the old view stores", async () => {
-  const old = await open(`${full.url}/what`), app = await open(`${full.url}/app/`);
+  const old = await open(`${full.url}/where`), app = await open(`${full.url}/app/`);
   for (const w of ["7", "90", "all", "clear"]) {
     await old.page.locator(w === "clear" ? "#tclear" : `#ctl button[data-w="${w}"]`).click();
     await preset(app.page).getByRole("button", { name: w, exact: true }).click();
@@ -136,7 +136,7 @@ test("filter state set in an old view is active in the shell at its first render
       obs.disconnect();
     }).observe(document, { childList: true, subtree: true });
   };
-  const { ctx, page } = await open(`${full.url}/what`, { init: first });
+  const { ctx, page } = await open(`${full.url}/where`, { init: first });
   await page.locator('#chips button[data-p="atlas"]').click();
   await page.locator('#ctl button[data-w="28"]').click();
   await page.goto(`${full.url}/app/`);

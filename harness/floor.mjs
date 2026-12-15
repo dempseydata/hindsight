@@ -29,7 +29,8 @@ export async function serveFixture(store = "full") {
 }
 
 // a fresh context per call: filter state rides sessionStorage across views (ADR-0029)
-export async function openPage(browser, url, { theme, reduce, filter }) {
+// `ready`: a selector to wait for first, as the bundle renders after its JSON arrives
+export async function openPage(browser, url, { theme, reduce, filter, ready }) {
   const ctx = await browser.newContext({ viewport: { width: 1440, height: FOLD },
     colorScheme: theme, reducedMotion: reduce ? "reduce" : "no-preference" });
   await ctx.addInitScript(([t, f]) => {
@@ -44,6 +45,7 @@ export async function openPage(browser, url, { theme, reduce, filter }) {
   });
   const response = await page.goto(url, { waitUntil: "load" });
   if (!response.ok()) throw new Error(`${url} answered ${response.status()}`);
+  if (ready) await page.locator(ready).first().waitFor();
   // at rest: fonts in, every running finite animation settled (a cancel
   // rejects, a pause never settles: hence allSettled and the 10s cap)
   await page.evaluate(async () => {
@@ -70,8 +72,9 @@ function figures(page, view) {
 }
 
 async function measure(browser, base, route, theme, reduce) {
-  const { ctx, page, offLoopback } = await openPage(browser, base + route, { theme, reduce });
   const view = new URL(route, base).pathname.split("/").filter(Boolean).at(-1);
+  const ready = Object.values(FLOOR[view] ?? {})[0];
+  const { ctx, page, offLoopback } = await openPage(browser, base + route, { theme, reduce, ready });
   const out = { route, theme, reducedMotion: reduce, ...(await figures(page, view)) };
   if (reduce) {
     out.animations = await page.evaluate(() => document.getAnimations().length);

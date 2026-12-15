@@ -15,25 +15,20 @@ the stored UTC timestamp (ADR-0014) — `day_sql()` in SQL, `local_day()` in
 Python, both from analyze.py so the two can never drift.
 
 One shell for all three views (ADR-0029 §1, #52): top bar, nav row, page
-header, page body. Filter chrome (what and where): project chips that
+header, page body (where and how; What is the bundle's). Filter chrome (where): project chips that
 filter, never switch, heading the page body; window presets 7/14/28/90/all, default 14, anchored to the
 last-synced day, and a hide-cache-reads toggle, in the page header's
-actions slot; and a `#chart` mount in the first card whose visual is the view's own (ADR-0028) — a session heatmap on what, the
-stacked per-day token chart on where — both calendar-continuous,
+actions slot; and a `#chart` mount in the first card whose visual is the view's own (ADR-0028) — the
+stacked per-day token chart on where — calendar-continuous,
 scrollable, newest at right. A click on a day toggles it in a selection
 set, shift-click adds a range from the last-clicked day; the set, when
 non-empty, is the window. Views mount by registering a re-render
 callback via `hs.onFilter(fn)` in page JS.
 
-What-view (ticket #45): the cross-project session ledger — one collapsed
-row per audit entry (project chip · title · n actions / n decisions · ADR
-badge when nonzero), day roll-up as render-time grouping only, expanding
-via native <details> to the full Actions / Decisions / Setup-changes entry
-(the stored headers stay Did / Decided; the rename is at render). Four
-tiles above it — sessions, actions, decisions, ADRs over the window — are
-a radio group keying the heatmap's hue. SKIP
-sessions render as dim one-liners; #38's malformed refusal rows are
-tolerated (dim row, raw text in the expansion), never repaired here.
+What-view (ticket #45, restyled in the bundle by #170): /what serves the
+bundle's index.html and /api/what serves what_data, the cross-project
+session ledger the bundle renders (ui/src/views/What.tsx). The server
+assembles no What HTML.
 
 Where-view (ticket #48): the panel dashboard — tiles, consumer league
 (dual lens: session-lens hands a consumer every session it appeared in,
@@ -304,8 +299,8 @@ def what_data(conn):
     A session is filed under every local day it had usage (issue #9), so
     the ledger and the chart agree on which days are empty: the full row
     under its first active day, then a thin continuation row per later day
-    — id, project, day, the status flags and a `cont` note — that what.js
-    resolves to the entry by id. A session with no usage keeps its start day
+    — id, project, day, the status flags and a `cont` note — that the
+    bundle's What (ui/src/lib/what.ts) resolves to the entry by id. A session with no usage keeps its start day
     alone; an undated one can't be windowed and stays one always-shown row.
 
     `sub` is the count of subagent transcripts filed under the session
@@ -328,8 +323,8 @@ def what_data(conn):
         if sid in subs:
             r["sub"] = subs[sid]
         if status == LOST and pend:  # an entry always outranks the status
-            # the blob key is the serve<->what.js contract (pinned by
-            # test_serve's rendering asserts), not the status vocabulary —
+            # the key is the /api/what <-> bundle contract (pinned by
+            # test_serve's JSON asserts), not the status vocabulary —
             # equal to it only by coincidence, so a literal like "pend" below
             r["lost"] = 1
         elif status == "empty":  # #2: nothing extractable, never an audit row
@@ -765,7 +760,8 @@ def how_html(conn, project, projects_dir):
             f" — workspace folders that declare a process; worktree sessions count toward their project</p>"
             f'<section id="how"><aside>{_aside(d)}</aside><div>{body}</div></section>')
 
-VIEWS = ("what", "where", "how")
+VIEWS = ("what", "where", "how")   # the nav's links
+OLD_VIEWS = ("where", "how")   # still assembled here; What is the bundle's (#170)
 
 
 def _asset(name):
@@ -795,13 +791,7 @@ def _help(pid, note):
 
 NAV_GLYPH = {"what": "list", "where": "chart-pie", "how": "route"}
 # the header visual's card per view: glyph and title (ADR-0029 §1)
-VISUAL = {"what": ("calendar", "Sessions per day"), "where": ("chart-bar", "Tokens per day")}
-# what's help note: ADR-0028 §3's counting rule, verbatim (ADR-0030 §5)
-COUNTING_RULE = ("<b>The heatmap follows the ledger rule.</b> A session counts on every local"
-                 " day it had usage (#9's rule); actions, decisions and ADRs count on the"
-                 " session's first day, where the entry lives. The heatmap and the ledger agree"
-                 " on which days are empty, under any project filter — the same invariant"
-                 " <code>what_data</code> already states for the chart.")
+VISUAL = {"where": ("chart-bar", "Tokens per day")}
 
 
 def _nav(view):
@@ -848,22 +838,18 @@ def render(view, conn, query="", projects_dir=DEFAULT_PROJECTS_DIR):
                        f' aria-pressed="false">show hidden ({len(hidden)})</button>'
                        if hidden else "")
         glyph, title = VISUAL[view]
-        # what.js fills it: trivial sessions left out under the current filter
-        trivial_note = '<span id="trivial"></span>' if view == "what" else ""
         # where's coverage line stays visible after the chips (ADR-0030 §4)
-        wcov = '<p class="note" id="wcov"></p>' if view == "where" else ""
-        blob = what_data(conn) if view == "what" else where_data(conn)
+        wcov = '<p class="note" id="wcov"></p>'
+        blob = where_data(conn)
         body = (f'<div id="chips">{chips}</div>'
                 f'<p class="note">{data["tail"]} projects have no chip (scratch dirs, probes,'
                 f" low volume) — their data is still counted; chips filter, never switch."
-                f"{hidden_note}{trivial_note}</p>{wcov}"
+                f"{hidden_note}</p>{wcov}"
                 f'<div class="o-card"><div class="o-card-head"><div>'
                 f'<h2 class="o-card-title">{_icon(glyph)}{title}</h2>'
                 '<p class="o-card-sub">click a day to filter to it, more days to add them,'
                 " shift-click for a range, a selected day again to remove it — a preset or"
-                " clear empties the selection</p></div>"
-                + (f'<div class="o-card-actions">{_help("whelp", COUNTING_RULE)}</div>'
-                   if view == "what" else "") + "</div>"
+                " clear empties the selection</p></div></div>"
                 '<div class="o-card-body"><div id="chart"></div></div></div>'
                 + _asset(f"{view}.html"))
         tail = (f"<script>const DATA = {_blob(data)};{_asset('chrome.js')}"
@@ -904,6 +890,13 @@ def app_file(rel):
     return None
 
 
+# Routes the bundle answers, and its JSON (ADR-0047 §3). /app/<view> is a
+# view's preview before it cuts over; /what has cut over (#170).
+BUNDLE_VIEWS = ("/what", "/app/what")
+API = {"/api/shell": lambda conn: {**header_data(conn), "breakage": breakage_rows(conn)},
+       "/api/what": what_data}
+
+
 def make_server(port, db_path, projects_dir=DEFAULT_PROJECTS_DIR):
     class Handler(BaseHTTPRequestHandler):
         def do_GET(self):
@@ -918,20 +911,22 @@ def make_server(port, db_path, projects_dir=DEFAULT_PROJECTS_DIR):
                 self.end_headers()
                 return
             view = path.lstrip("/")
-            if path.startswith("/app/"):
+            if path in BUNDLE_VIEWS:   # the view is picked from the pathname (ADR-0047 §3)
+                body, ctype = app_file("index.html")
+            elif path.startswith("/app/"):
                 found = app_file(path.removeprefix("/app/"))
                 if found is None:
                     self.send_error(404)
                     return
                 body, ctype = found
-            elif path == "/api/shell":
+            elif path in API:
                 conn = open_db(db_path)
                 try:
-                    body = json.dumps({**header_data(conn), "breakage": breakage_rows(conn)}).encode()
+                    body = json.dumps(API[path](conn)).encode()
                 finally:
                     conn.close()
                 ctype = "application/json"
-            elif view in VIEWS:
+            elif view in OLD_VIEWS:
                 conn = open_db(db_path)
                 try:
                     body = render(view, conn, query, projects_dir).encode()

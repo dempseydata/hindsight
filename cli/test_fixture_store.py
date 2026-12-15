@@ -50,10 +50,9 @@ class FixtureStoreTest(unittest.TestCase):
     def setUpClass(cls):
         cls.tmp = tempfile.TemporaryDirectory()
         cls.s = Served(*build_fixture_store(Path(cls.tmp.name)))
-        cls.what_page = cls.s.get("/what")[1]
         cls.where_page = cls.s.get("/where")[1]
-        cls.data = blob(cls.what_page, "DATA")
-        cls.what = blob(cls.what_page, "WHAT")
+        cls.data = blob(cls.where_page, "DATA")
+        cls.what = json.loads(cls.s.get("/api/what")[1])
         cls.where = blob(cls.where_page, "WHERE")
 
     @classmethod
@@ -66,7 +65,11 @@ class FixtureStoreTest(unittest.TestCase):
             self.assertEqual(self.s.get(path)[0], 200, path)
 
     def test_pending_sessions_form_a_backlog(self):
-        self.assertGreater(sum(1 for r in self.what if r.get("pend")), 0)
+        # W5: the backlog's figures, as /api/what exposes them: what the
+        # insight strip computes (harness ui.test.mjs checks the page)
+        pend = [r for r in self.what if r.get("pend")]
+        self.assertEqual(len({r["id"] for r in pend}), 7)
+        self.assertEqual(min(r["d"] for r in pend), "2026-08-28")
 
     def test_only_the_last_days_are_pending(self):
         conn = sqlite3.connect(Path(self.tmp.name) / "hindsight.db")
@@ -76,7 +79,7 @@ class FixtureStoreTest(unittest.TestCase):
         self.assertGreater(min(pending), "2026-08-27")
 
     def test_the_default_store_has_no_open_breakage(self):
-        self.assertNotIn('<div class="breakage', self.what_page)
+        self.assertNotIn('<div class="breakage', self.where_page)
 
     def test_synced_range_gives_the_90_day_window_a_whole_prior_window(self):
         first, last = self.data["range"]
@@ -152,7 +155,7 @@ class OtherStoresTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             s = Served(*build_fixture_store(Path(tmp), backlog=False))
             try:
-                what = blob(s.get("/what")[1], "WHAT")
+                what = json.loads(s.get("/api/what")[1])
             finally:
                 s.close()
             conn = sqlite3.connect(Path(tmp) / "hindsight.db")
@@ -165,7 +168,7 @@ class OtherStoresTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             s = Served(*build_fixture_store(Path(tmp), breakage=True))
             try:
-                page = s.get("/what")[1]
+                page = s.get("/where")[1]
             finally:
                 s.close()
         self.assertIn('<div class="breakage problem">', page)
@@ -177,6 +180,6 @@ class OtherStoresTest(unittest.TestCase):
             try:
                 for path in ("/what", "/where", "/how"):
                     self.assertEqual(s.get(path)[0], 200, path)
-                self.assertIn("synced through never", s.get("/what")[1])
+                self.assertIn("synced through never", s.get("/where")[1])
             finally:
                 s.close()

@@ -18,6 +18,8 @@ ADR-0044 and ADR-0046 fix the stack and the direction, and spec #165 slices the 
 8. **Delta parity.** #167 captures the old What's and old Where's deltas on the fixture store, for windows 7, 14, 28 and 90 and for a day-set selection. They are committed as JSON in the form `{direction, rounded %}` or `"—"`, never as rendered text, which the restyle changes.
 9. **Harness server.** The harness serves the fixture store through a dev-only Python launcher. The launcher imports `test_helpers`, pins the time zone, isolates the house master, and calls `make_server`. `serve.py` gains no flags.
 
+10. **S1 miss accepted; What's row gate is ≥ 2** (settled mid-shift, 14 Dec 2026). The real-store calibration did not reproduce ADR-0029's figures: What 754 / 4753 against 697 / 4468, Where 897 / 7787 against 869 / 6354, How 303 against 314. The operator accepted the miss and closed #167. On the fixture store the old What shows 2 ledger rows above the fold, so W2's "at least 3" becomes "at least 2", the old view's baseline, with no change to the fixture data.
+
 The shift's conduct was also settled at the sitting:
 - Scenarios tagged *screen* are walked with the Playwright MCP on the fixture store. They are evidence attached to the ticket comment, not gates.
 - Impeccable `shape` is skipped per view, because ADR-0046 fixes the direction. The subtract-first motion review stays in the reviewer's brief.

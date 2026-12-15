@@ -8,17 +8,20 @@ Contracts: ADR-0047.
 
 | Ticket | Status | Commit | Rounds | Suite | Notes |
 | --- | --- | --- | --- | --- | --- |
-| #167 | built, open for human check | 3f5302e | 2 | 391 tests, 67 s | S1 calibration on the real store missed ADR-0029 (What 754/4753 vs 697/4468; Where 897/7787 vs 869/6354; How 303 vs 314); gates are fixture baselines per ADR-0047 §1 |
+| #167 | closed (operator accepted the S1 miss) | 3f5302e | 2 | 391 tests, 67 s | S1 calibration on the real store missed ADR-0029 (What 754/4753 vs 697/4468; Where 897/7787 vs 869/6354; How 303 vs 314); gates are fixture baselines per ADR-0047 §1 |
 | #168 | closed | bf7e830 | 1 | 409 tests, 64 s | security-preflight Part 1 clean (npm audit 0); licence step adds CSS-only packages |
-| #169 | closed | (this commit) | 1 (nits) | 416 tests, 56 s; ui-test 16 | review clean; nit round fixed the blank page when /api/shell fails and the finder's scroll |
+| #169 | closed | 3f61ddf | 1 (nits) | 416 tests, 56 s; ui-test 16 | review clean; nit round fixed the blank page when /api/shell fails and the finder's scroll |
+| #170 | closed | (this commit) | 2 | 414 tests, 51 s; ui-test 33 | floor 527 / 7 rows / 1787 (baseline 754 / 2 / 2395); deltas equal; round 1 put the sparks on Recharts (#132), restored the blob-escape test and the page description; round 2 added chart.tsx to LICENSE |
 
 ## Owed
 - #169: S4 compares the breakage banner: build the store with `build_fixture_store(..., breakage=True)`; the measured `full` store has none, by design.
-- #170: W2 asks for at least 3 ledger rows above the fold, but the old What shows 2 on the fixture store, so the relative gate is ≥ 2 (operator asked on #165). W3 reference screenshots of the old What must be taken before the cut-over; never commit them.
+- #170: W2 asks for at least 3 ledger rows above the fold, but the old What shows 2 on the fixture store, so the relative gate is ≥ 2 (operator accepted ≥ 2 on 14 Dec 2026, ADR-0047 §10). W3 reference screenshots of the old What must be taken before the cut-over; never commit them.
 - #170: the S16 named-colour check misses capitalised names and JSX attributes (`fill="red"`), which Recharts invites; tighten it when charts land. The licence test will reject victory-vendor's compound licence once Recharts ships: judge it against the allowlist, and stop if it falls outside.
 - #171: the old page header's hide-cache-reads control (it affects Where only) is not in the new shell; the stored `hideCR` key survives write-back. Put the control on Where.
 - #172: `/app/how` returns 404 until #172 routes it, so the shell's How mode (ADR-0047 §6) is untested; cover it. The finder on How navigates to `?p=`.
 - #170, #171: UI tests live in harness/ (`npm run ui-test`, node --test with Playwright on serve_fixture.py); add each view's tests there.
+- #173: retire /app/what (and the other /app/<view> previews), or keep them as aliases; update docs/architecture.md, flows.md and permissions.md, which still cite what.js.
+- #171, #172: fill the shell's per-view description slot with the old Where and How descriptions.
 
 ## Decisions
 - #167: fixture store spans 184 days (90-day window plus its prior window) — ADR? no
@@ -34,6 +37,11 @@ Contracts: ADR-0047.
 - #169: ported delta() returns {direction, pct} or "—" (same arithmetic, verified over 1,800 inputs); views render it — ADR? no
 - #169: finder lists shown chips only and makes the pick the sole active chip, as How's ?p= does; native <dialog>, no shadcn component — ADR? no
 - #169: the licence file drops Base UI, because nothing from it ships — ADR? no
+- #170: a conjunctive licence whose every part is on the allowlist is allowed (victory-vendor `MIT AND ISC AND BSD-3-Clause`); licence_allowed() enforces it — ADR? yes (reads S17's allowlist)
+- #170: sparks use shadcn chart over Recharts with isAnimationActive false; the heatmap stays SVG (#132 silent on heatmaps) and its load reveal is a CSS motion-safe fade, the equivalent of ADR-0046 §7's `"auto"` — ADR? no
+- #170: backlog counts pending sessions under the project filter, not the window (ADR-0045 §1); flagged form sits on the header panel; display numeral is the sessions figure — ADR? no
+- #170: onset is a dashed rule; the now marker is an accent rule plus badge; heat ramp is --s1 at four opacities; new `--hatch-fill` derived from --hatch — ADR? no
+- #170: shell takes a per-view page description beside the synced line; /app/what kept until #173 — ADR? no
 
 ## Blocked
 
@@ -44,3 +52,4 @@ Contracts: ADR-0047.
 - #168: the licence-step @import regex (ui/vite.config.ts:20, cli/test_ui.py:107) misses single quotes, url() and indented imports, and reads commented-out imports.
 - #168: app_file walks cli/app/ on every request; fine at this size.
 - #169: button.tsx is unused; ui/ has no type-check step (TypeScript not installed); harness/README.md doesn't list the two newest UI tests.
+- #170: --hatch-fill is untested by the contract test, and there are two hatch implementations; a selected non-zero day gets the accent rule but no tint (W13); the Where-anchor UI test has a weak branch.

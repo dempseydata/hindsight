@@ -982,8 +982,10 @@ class DeriverTest(DbHelpers, unittest.TestCase):
         conn = sqlite3.connect(self.db)  # writable: the test flips provenance
         conn.create_function("project_of", 1, serve.how.parent_project)  # as open_db does
         try:
-            pages = lambda: [serve.render(v, conn, "p=proj-a", self.base / "repos")  # noqa: E731
-                             for v in ("where", "what", "how")]
+            # What is the bundle's since #170: its data is /api/what's what_data
+            pages = lambda: [serve.render("where", conn, "p=proj-a", self.base / "repos"),  # noqa: E731
+                             json.dumps(serve.what_data(conn)),
+                             serve.render("how", conn, "p=proj-a", self.base / "repos")]
             # the token source count behind the wcov line is the one thing
             # usage provenance may change (#90): every number else is equal
             label = lambda ps: [re.sub(r'"src": \{[^}]*\}', "", p) for p in ps]  # noqa: E731

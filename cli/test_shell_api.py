@@ -24,7 +24,7 @@ class ShellApiTest(unittest.TestCase):
         status, body = cls.s.get("/api/shell")
         assert status == 200, status
         cls.shell = json.loads(body)
-        cls.what = cls.s.get("/what")[1]
+        cls.what = cls.s.get("/where")[1]   # the old header, as /where still renders it
 
     @classmethod
     def tearDownClass(cls):

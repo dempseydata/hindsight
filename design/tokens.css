@@ -143,6 +143,8 @@
   --font: "Schibsted Grotesk Variable", system-ui, sans-serif;
   --mono: "JetBrains Mono Variable", ui-monospace, monospace;
   --radius: 8px;
+  /* hatching: not observed, never zero or low (ADR-0046 §3) */
+  --hatch-fill: repeating-linear-gradient(135deg, var(--hatch) 0 1.5px, transparent 1.5px 4px);
   --background: var(--bg);
   --foreground: var(--ink);
   --card: var(--panel);

@@ -25,8 +25,9 @@ _LITERAL = re.compile(
     r"|-\[(?!var\(--[\w-]+\)\])[^\]\s]*\](?!:)"                     # arbitrary value (not a variant, not a var)
     r"|(?<![\w-])\[(?:--)?[a-z][\w-]*:(?!var\(--[\w-]+\)\])[^\]\s]+\](?!:)"  # arbitrary property
     # shortcut: common named colours only, not all 148 CSS names; extend if one slips through
-    r"|(?:color|background|fill|stroke|border|outline)[\w-]*[\"']?\s*:\s*[\"']?"
-    r"(?:white|black|red|green|blue|yellow|orange|purple|pink|gr[ae]y|silver|maroon|navy|teal"
+    # a CSS declaration or a JSX attribute (fill="red", fill={"red"}), any case
+    r"|(?i:color|background|fill|stroke|border|outline)[\w-]*[\"']?\s*[:=]\s*\{?[\"']?"
+    r"(?i:white|black|red|green|blue|yellow|orange|purple|pink|gr[ae]y|silver|maroon|navy|teal"
     r"|olive|lime|aqua|fuchsia|cyan|magenta|brown|gold|indigo|violet)\b"  # named colour
     r"|style=\{\{[^}]*?(?i:[\w]*(?:padding|margin|gap|inset|top|right|bottom|left|width|height|radius)\w*)"
     r"\s*:\s*-?\d*\.?\d+\s*[,}]")                                       # numeric React style value
@@ -35,6 +36,13 @@ _LITERAL = re.compile(
 def literals(text):
     """Every hard-coded colour, spacing or radius value in source `text`."""
     return [m.group(0) for m in _LITERAL.finditer(_COMMENT.sub("", text))]
+
+
+def licence_allowed(name, lic):
+    """An allowlisted licence, or an AND of them only; OFL for the faces alone."""
+    if name in FACES and lic == "OFL-1.1":
+        return True
+    return all(part in ALLOWED for part in lic.strip("()").split(" AND "))
 
 
 def _sources():
@@ -57,7 +65,9 @@ class SourceScanTest(unittest.TestCase):
                     "fill: oklch(0.5 0.1 200);", "rounded-[min(var(--radius-md),10px)]",
                     "text-[0.8rem]", "padding: 12px;", "w-[50%]", "gap-[3]",
                     "color: white;", 'style={{color: "black"}}', "style={{padding: 4}}",
-                    'style={{color: "x", marginTop: 0.5}}', "[color:red]", "hover:[scale:1.02]"):
+                    'style={{color: "x", marginTop: 0.5}}', "[color:red]", "hover:[scale:1.02]",
+                    # owed from #168: capitalised names and JSX attributes, which charts invite
+                    "color: Red;", 'fill="red"', "stroke='Navy'", 'fill={"white"}', 'stopColor="Black"'):
             with self.subTest(src=src):
                 self.assertTrue(literals(src))
 
@@ -66,7 +76,8 @@ class SourceScanTest(unittest.TestCase):
                     "has-data-[icon=inline-end]:pr-2 [&_svg:not([class*='size-'])]:size-4",
                     "// the shell lands in #169", "/* see #173 */", 'href="https://x.test/a"',
                     "radius-sm: calc(var(--radius) * 0.6);", "style={{opacity: 0.5}}",
-                    "background: transparent;", "[key: string]: T", "[--gap:var(--space-2)]"):
+                    "background: transparent;", "[key: string]: T", "[--gap:var(--space-2)]",
+                    'fill="url(#hatch)"', 'fill={v == null ? "url(#hatch)" : undefined}', 'className="fill-s1/25"'):
             with self.subTest(src=src):
                 self.assertEqual(literals(src), [])
 
@@ -105,18 +116,25 @@ class BundleTest(unittest.TestCase):
         text = (APP / "THIRD-PARTY-LICENSES.md").read_text()
         entries = re.findall(r"^## (\S+) - \S+ \(([^)]+)\)$", text, re.M)
         self.assertTrue(entries)
-        bad = [(n, lic) for n, lic in entries
-               if lic not in ALLOWED and not (n in FACES and lic == "OFL-1.1")]
-        self.assertEqual(bad, [])
+        self.assertEqual([(n, lic) for n, lic in entries if not licence_allowed(n, lic)], [])
+
+    def test_a_conjunctive_licence_passes_only_when_every_part_does(self):
+        self.assertTrue(licence_allowed("victory-vendor", "MIT AND ISC AND BSD-3-Clause"))
+        self.assertTrue(licence_allowed("x", "(MIT AND Apache-2.0)"))
+        for lic in ("MIT AND GPL-3.0", "MIT OR GPL-3.0", "MIT AND OFL-1.1", "GPL-3.0", "MIT AND", "MIT and ISC"):
+            with self.subTest(lic=lic):
+                self.assertFalse(licence_allowed("x", lic))
 
     def test_the_licence_file_carries_every_package_that_ships(self):
         # build.license covers JS imports only; CSS @imports ship code too
         text = (APP / "THIRD-PARTY-LICENSES.md").read_text()
-        entries = dict(re.findall(r"^## (\S+) - \S+ \([^)]+\)\n\n(.+)", text, re.M))
+        # a list, not a dict: one package can ship at two versions (immer does)
+        pairs = re.findall(r"^## (\S+) - \S+ \([^)]+\)\n\n(.+)", text, re.M)
+        entries = dict(pairs)
         css = re.findall(r'^@import "((?:@[^/"]+/)?[^/".][^/"]*)', (UI / "src" / "index.css").read_text(), re.M)
         shipped = {"tailwindcss", "tw-animate-css", *css, *entries}
         self.assertEqual(sorted(shipped - entries.keys()), [])
-        self.assertEqual(len(re.findall(r"^## ", text, re.M)), len(entries), "an entry without its text")
+        self.assertEqual(len(re.findall(r"^## ", text, re.M)), len(pairs), "an entry without its text")
 
     def test_the_faces_ship_with_their_ofl(self):
         for face in FACES:

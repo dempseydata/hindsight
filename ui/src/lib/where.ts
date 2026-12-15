@@ -2,7 +2,7 @@
 // behaviour (ticket #171): the stat cards' prior window (ADR-0030 §8), the
 // league's all-time 5-call floor and dual lens (#48), the error groups
 // (ADR-0027), the reliability and hook panels. /api/where is where_data.
-import { DATA, S, addDays, delta, inProj, inWin, priorWin, selDays } from "./filter"
+import { DATA, S, addDays, delta, inProj, inWin, priorWin, selDays } from "./filter.ts"
 
 type T4 = [number, number, number, number]
 export type Tool = { d: string | null; p: string; ty: string; c: string; n: number; e: number; nu: number; durs: number[]; mt?: string }
@@ -44,6 +44,39 @@ const bump = (o: Acc, r: Tool) => {
   if (r.e) o.errDay[r.d] = (o.errDay[r.d] || 0) + r.e
 }
 const lat = (o: Acc) => { const d = merged(o.durs); return { p50: pct(d, 50), p95: pct(d, 95), max: d.at(-1) ?? null } }
+
+// ---------- bottleneck flags (ADR-0045, ADR-0050) ----------
+// The thresholds, ADR-0045 §3's, in this one place. Judged on raw values;
+// not tuned at build (§8).
+export const ERR_RATIO = 2, ERR_STEP = 3, ERR_CALLS = 20
+
+// a flag: its word, the current figure and the prior one, ready to render
+export type Flag = { word: string; now: string; was: string }
+// one decimal, a trailing .0 dropped (ADR-0049 §5)
+const dec1 = (v: number) => String(Math.round(v * 10) / 10)
+type Calls = { n: number; e: number }
+const rate = (o: Calls) => dec1(o.e / o.n * 100) + "%"
+
+// errors: rate ≥ 2× prior and ≥ 3 more errors, ≥ 20 calls in each window;
+// from zero, "new errors", never a ratio
+export function errorFlag(cur: Calls, prior: Calls) {
+  if (cur.n < ERR_CALLS || prior.n < ERR_CALLS || cur.e < prior.e + ERR_STEP) return null
+  if (cur.e * prior.n < ERR_RATIO * prior.e * cur.n) return null   // cross-multiplied: no float edge
+  const word = prior.e ? `${dec1(cur.e * prior.n / (prior.e * cur.n))}× errors` : "new errors"
+  return { word, now: rate(cur), was: rate(prior) } satisfies Flag
+}
+
+// Which signals have no baseline under the current selection, and why: one
+// entry per reason. Empty means every signal was compared (ADR-0045 §4).
+// No synced day (an empty store): nothing to compare, nothing to say.
+const SIGNALS = ["errors", "latency", "tokens", "MCP failures"]
+export function noBaseline() {
+  const first = DATA.range[0]
+  if (!first) return []
+  const reason = S.days.size ? "day set selected" : !S.tFrom ? "all selected"
+    : !priorWin(first) ? "prior window starts before the first synced day" : null
+  return reason ? [{ reason, signals: SIGNALS }] : []
+}
 
 // the spark system: one shared 30-calendar-day axis, own peak per spark
 // (empty db: no anchor day, no axis)
@@ -116,13 +149,16 @@ export function cards() {
 }
 
 export type LeagueRow = Acc & { k: string; ty: string; c: string; days: Set<string>; proj: Record<string, number>
-  mcp: Record<string, number>; msg?: number; sess?: number; span: [string, string]; lat: ReturnType<typeof lat>; errs: Err[] }
+  mcp: Record<string, number>; msg?: number; sess?: number; span: [string, string]; lat: ReturnType<typeof lat>; errs: Err[]
+  flag: Flag | null }
 // the league over the switched-on categories; a type without a chip fails
 // open, so a future category renders until it has a chip, never vanishes
 export function league(on: Set<string>) {
   const known = new Set(WHERE.cats.map(c => c.t))
   const g: Record<string, LeagueRow> = {}, catErr: Record<string, number> = {}, errs: Record<string, Err[]> = {}
   let unclassified = 0, hidden = 0, hiddenErr = 0
+  // the prior window's calls and errors per consumer, filtered as the panel is
+  const pw = priorWin(DATA.range[0]), prior: Record<string, Calls> = {}
   for (const r of WHERE.errs) if (r.ty && keep(r)) (errs[r.ty + "|" + r.c] ??= []).push(r)
   for (const r of WHERE.tools) {
     if (!r.ty) { if (keep(r)) unclassified += r.n; continue }
@@ -131,10 +167,11 @@ export function league(on: Set<string>) {
       if (keep(r)) { hidden += r.n; hiddenErr += r.e }
       continue
     }
-    if (!keep(r)) continue
     const k = r.ty + "|" + r.c
+    if (pw && r.d && pw(r.d) && inProj(r.p)) { const q = prior[k] ??= { n: 0, e: 0 }; q.n += r.n; q.e += r.e }
+    if (!keep(r)) continue
     const o = g[k] ??= { ...acc(), k, ty: r.ty, c: r.c, days: new Set(), proj: {}, mcp: {},
-      span: allSpan[k] ?? ["—", "—"], lat: { p50: null, p95: null, max: null }, errs: errs[k] ?? [] }
+      span: allSpan[k] ?? ["—", "—"], lat: { p50: null, p95: null, max: null }, errs: errs[k] ?? [], flag: null }
     bump(o, r)
     if (r.d) o.days.add(r.d)
     o.proj[r.p] = (o.proj[r.p] || 0) + r.n
@@ -149,7 +186,10 @@ export function league(on: Set<string>) {
     const o = g[r.ty + "|" + r.c]
     if (o) o.sess = r.s.reduce((a, i) => a + sessTok[i], 0)
   }
-  for (const o of Object.values(g)) o.lat = lat(o)
+  for (const o of Object.values(g)) {
+    o.lat = lat(o)
+    if (pw) o.flag = errorFlag(o, prior[o.k] ?? { n: 0, e: 0 })
+  }
   const rows = Object.values(g).filter(o => allCalls[o.k] >= 5)
     .sort((a, b) => (b.msg || 0) - (a.msg || 0) || b.n - a.n)
   const tail = Object.values(g).filter(o => allCalls[o.k] < 5).sort((a, b) => b.n - a.n)

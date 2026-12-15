@@ -243,13 +243,44 @@ def build_empty_store(root):
     return db
 
 
-def build_fixture_store(root, backlog=True, breakage=False):
+# The *flags* store's planted error changes (spec #177; bottleneck-flag-
+# scenarios.md, Test data): (consumer, project, [(day, calls, errors)]).
+# Skill consumers, so no other panel moves. At 14 days the prior window is
+# 08-04 – 08-17 and the current 08-18 – 08-31; at 90, 03-05 – 06-02 and
+# 06-03 – 08-31. No plant has calls in both halves of the 7-day pair
+# (08-18 – 08-24, 08-25 – 08-31), so none flags at 7 or 28 days.
+FLAG_PLANTS = [
+    ("deploy-check", "atlas", [("2026-08-12", 30, 3), ("2026-08-27", 30, 6)]),    # A: 14 days, 2× errors
+    ("release-notes", "beacon", [("2026-08-12", 25, 0), ("2026-08-27", 25, 3)]),  # B: 14 days, new errors
+    ("nm-ratio", "atlas", [("2026-08-12", 30, 1), ("2026-08-27", 30, 2)]),        # 1 → 2: never
+    ("nm-zero", "atlas", [("2026-08-12", 25, 0), ("2026-08-27", 25, 2)]),         # 0 → 2: never
+    ("nm-floor", "atlas", [("2026-08-12", 19, 2), ("2026-08-27", 20, 5)]),        # 19 prior calls: never
+    ("nightly-sync", "atlas", [("2026-04-11", 40, 2), ("2026-06-20", 40, 8)]),    # 90 days only: 4× errors
+]
+
+
+def _plant_flags(conn, sessions):
+    """The *flags* store's error plants, each call on one session of its
+    project and day, paired, an error carrying its text (ADR-0027)."""
+    rows = []
+    for c, p, days in FLAG_PLANTS:
+        for day, n, e in days:
+            sid = next(s for s, sp, d in sessions if sp == p and d == day)
+            rows += [(sid, f"tu-{c}-{day}-{x}", "Skill", f"{day}T16:00:00Z", f"{day}T16:00:01Z",
+                      "skill", c, int(x < e), f"Exit code 1\nerror: {c} target unreachable" if x < e else None)
+                     for x in range(n)]
+    conn.executemany("INSERT INTO tool_events (session_id, tool_use_id, name, at, result_at,"
+                     " consumer_type, consumer, is_error, error_text) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)", rows)
+
+
+def build_fixture_store(root, backlog=True, breakage=False, flags=False):
     """Build the synthetic store under root -> (db, projects_dir, claude_md).
     claude_md points at the store's own house master (seven stages); a caller
     sets how.USER_CLAUDE_MD to it. backlog=False analyses every session, so
     the analysis backlog is empty (W6). breakage=True adds one open breakage,
     so every old view renders its banner (S4); off by default, as the floor
-    is measured without a transient banner."""
+    is measured without a transient banner. flags=True adds FLAG_PLANTS, the
+    *flags* store; off, the store is byte-identical to before it existed."""
     import random
     root = Path(root)
     rnd = random.Random(167)
@@ -377,6 +408,8 @@ def build_fixture_store(root, backlog=True, breakage=False):
     conn.executemany("INSERT INTO audit VALUES (?, ?, ?, ?, 'what-v1', 'fixture-model', ?)", audit)
     conn.execute("UPDATE sessions SET status = 'pending' WHERE id NOT IN"
                  " (SELECT session_id FROM audit) AND status = 'done'")
+    if flags:
+        _plant_flags(conn, sessions)
     if breakage:
         conn.execute("INSERT INTO breakage (at, tier, condition, old_version, new_version, key,"
                      " old_share, new_share, since) VALUES ('2026-08-30T07:00:00Z', 'problem', 1,"

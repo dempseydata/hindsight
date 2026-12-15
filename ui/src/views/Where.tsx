@@ -7,7 +7,7 @@ import { ChartContainer, type ChartConfig } from "@/components/ui/chart"
 import { DATA, S, fmt, inWin, setHideCR, toggleDay, winEnd } from "@/lib/filter"
 import {
   AXIS, WHERE, cards, chartDays, cli, connections, errorGroups, fmtMs, hooks, league, mcp, models, retries,
-  sunk, type LeagueRow,
+  noBaseline, sunk, type LeagueRow,
 } from "@/lib/where"
 import { cn } from "@/lib/utils"
 
@@ -21,6 +21,9 @@ const tcount = (k: string) => WHERE.cov.src[k] || 0
 // (ADR-0045 §3, §5) without a density change.
 export function Where() {
   const cov = WHERE.cov
+  // the category chips scope the league, so the strip reads the same rows
+  const [on, setOn] = useState(() => new Set(WHERE.cats.filter(c => c.on).map(c => c.t)))
+  const l = league(on)
   return (
     <>
       {/* coverage honesty: one global line, visible (ADR-0030 §4) */}
@@ -28,7 +31,8 @@ export function Where() {
         {`tokens for ${cov.usage_sessions} of ${cov.sessions} synced sessions — ${tcount("otel")} from OTEL api_request, ${tcount("raw") + tcount("compacted") + tcount("v1")} from transcript usage (${["raw", "compacted", "v1"].filter(tcount).map(k => `${k} ${tcount(k)}`).join(", ") || "none"}; output tokens undercounted, ADR-0033; ${cov.span[0] || "—"} → ${cov.span[1] || "—"}; pruned transcripts read unknown, never zero) · OTEL capture from ${cov.otel || "—"} · hooks from ${cov.hook || "—"} · ${cov.excluded} of hindsight's own analysis sessions excluded from everything here`}
       </p>
       <Header />
-      <League />
+      <Insight rows={l.rows} />
+      <League l={l} on={on} setOn={setOn} />
       <Panel id="models" icon={Cpu} title="Models"
         sub={`api latency from OTEL api_request — capture began ${cov.otel || "—"}, so models unused since then read —.`}
         help="token counts per session come from OTEL api_request where OTEL saw the session, else from transcript usage (see the coverage line). No pricing columns, ever (ADR-0003).">
@@ -204,6 +208,24 @@ function TokenChart() {
   )
 }
 
+// ---------- the insight strip (ADR-0045 §5, ADR-0049 §3) ----------
+
+// The view's flagged rows in panel order, each with the figures its row
+// shows, then one line per no-baseline reason. Neither: no strip, no space.
+function Insight({ rows }: { rows: LeagueRow[] }) {
+  const flags = rows.filter(o => o.flag), none = noBaseline()
+  if (!flags.length && !none.length) return null
+  return (
+    <div role="note" aria-label="insight"
+      className={cn("rounded-lg border bg-panel px-4 py-1.5 text-sm text-ink", flags.length ? "border-dashed border-caution" : "border-line")}>
+      {flags.map(o => <p key={o.k} className="flex items-center gap-2">
+        <Badge role="caution">{o.flag!.word}</Badge><span>{`Consumer league · ${o.c} · ${o.flag!.now} · was ${o.flag!.was}`}</span></p>)}
+      {none.map(n => <p key={n.reason} className="flex items-center gap-2">
+        <Badge>no baseline</Badge><span>{`${n.signals.join(", ")} — ${n.reason}`}</span></p>)}
+    </div>
+  )
+}
+
 // ---------- the consumer league ----------
 
 const th = "px-3 py-1.5 text-left font-mono text-xs font-normal uppercase text-ink3"
@@ -231,9 +253,7 @@ function ErrCount({ e, nu }: { e: number; nu?: number }) {
 
 // the league's columns: consumer, spark, calls, err, session lens, message lens
 const LEAGUE_GRID = "flex items-center gap-x-4 px-4 [&>*:first-child]:min-w-0 [&>*:first-child]:flex-1 [&>*:nth-child(n+3)]:w-20 [&>*:nth-child(n+3)]:shrink-0"
-function League() {
-  const [on, setOn] = useState(() => new Set(WHERE.cats.filter(c => c.on).map(c => c.t)))
-  const l = league(on)
+function League({ l, on, setOn }: { l: ReturnType<typeof league>; on: Set<string>; setOn: (f: (s: Set<string>) => Set<string>) => void }) {
   const flip = (t: string) => setOn(s => { const n = new Set(s); n.has(t) ? n.delete(t) : n.add(t); return n })
   const chips = (
     <div role="group" aria-label="categories" className="flex flex-wrap gap-1">
@@ -275,9 +295,11 @@ function LeagueRowView({ o }: { o: LeagueRow }) {
   const tools = Object.entries(o.mcp).sort((a, b) => b[1] - a[1])
   const { groups, uncaptured } = errorGroups(o.errs)
   return (
-    <details data-k={o.k} className="group border-t border-line text-xs">
+    <details data-k={o.k} data-flag={o.flag?.word} className="group border-t border-line text-xs">
       <summary className={cn(LEAGUE_GRID, "cursor-pointer list-none py-1.5 hover:bg-muted group-open:bg-well")}>
-        <span className="flex min-w-0 items-center gap-1.5"><Badge>{o.ty}</Badge><span className="truncate text-ink">{o.c}</span></span>
+        <span className="flex min-w-0 items-center gap-1.5"><Badge>{o.ty}</Badge><span className="truncate text-ink">{o.c}</span>
+          {o.flag && <><Badge role="caution">{o.flag.word}</Badge>
+            <span className="shrink-0 whitespace-nowrap font-mono text-ink2">{o.flag.now} · <span data-was>was {o.flag.was}</span></span></>}</span>
         <BarSpark axis={AXIS} perDay={o.perDay} err={o.e ? o.errDay : null} />
         <span className={num}>{fmt(o.n)}</span>
         <span className={num}><ErrCount e={o.e} nu={o.nu} /></span>

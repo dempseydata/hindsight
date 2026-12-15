@@ -22,7 +22,7 @@ Each route is measured four times: light and dark, each with motion on and with 
 
 The bundle renders after its JSON arrives, so each measurement first waits for the view's first `FLOOR` selector. The figures come from the selectors in `FLOOR` in `floor.mjs`, keyed by the route's last path segment, so `/how?p=x` reads as `how`. A restyled view keeps those selectors or adds its own there.
 
-`python3 harness/serve_fixture.py [full|full-breakage|no-backlog|empty]` serves one of the stores on its own and prints its URL, for walking a scenario by hand. `full` has no open breakage, so the floor is measured without a transient banner; `full-breakage` is the same store with one open breakage, for walking the banner (S4).
+`python3 harness/serve_fixture.py [full|full-breakage|flags|no-backlog|empty]` serves one of the stores on its own and prints its URL, for walking a scenario by hand. `full` has no open breakage, so the floor is measured without a transient banner; `full-breakage` is the same store with one open breakage, for walking the banner (S4). `flags` is the same store with the bottleneck-flag plants (`FLAG_PLANTS` in `cli/test_helpers.py`); `full` is unchanged by them.
 
 ## UI tests
 
@@ -30,11 +30,11 @@ The bundle renders after its JSON arrives, so each measurement first waits for t
 cd harness && npm ci && npm run ui-test
 ```
 
-Node's own test runner (`node --test`), so no test framework is added. `filter.test.mjs` checks the filter helpers ported into the bundle (`ui/src/lib/filter.ts`) against worked examples; Node strips their types. `ui.test.mjs` drives the bundle's shell at `/app/` on the fixture stores (`full-breakage` and `empty`, each served by `serve_fixture.py`): S2, S5–S10 and the filter state carried between views, How's `?p=` included. Rebuild the bundle first (`cd ui && npm run build`); the tests read the committed `cli/app/`. They stay outside `python3 -m unittest`.
+Node's own test runner (`node --test`), so no test framework is added. `filter.test.mjs` checks the filter helpers ported into the bundle (`ui/src/lib/filter.ts`) against worked examples; Node strips their types. `flags.test.mjs` checks the bottleneck-flag rules, the no-baseline reasons and the league's flags in the bundle's Where lib (`ui/src/lib/where.ts`) on literal figures and a hand-made blob (spec #177, seam 1). `ui.test.mjs` drives the bundle's shell at `/app/` on the fixture stores (`full-breakage` and `empty`, each served by `serve_fixture.py`): S2, S5–S10 and the filter state carried between views, How's `?p=` included. Rebuild the bundle first (`cd ui && npm run build`); the tests read the committed `cli/app/`. They stay outside `python3 -m unittest`.
 
 `what.test.mjs` drives the restyled What at `/what` (ticket #170) on the `full`, `no-backlog` and `empty` stores: W1's harness checks, W3–W13 and the session anchor. W12 compares its deltas with `baselines/deltas.json`, read through `deltas.mjs`'s `readDeltas`, which reads the old cards and the bundle's alike.
 
-`where.test.mjs` drives the restyled Where at `/where` (ticket #171) on the `full` and `empty` stores: R2–R9, the header chart's day selection, hide cache reads, and the assertions the old Where's HTML tests made. R8 compares its deltas with the same baseline.
+`where.test.mjs` drives the restyled Where at `/where` (ticket #171) on the `full` and `empty` stores: R2–R9, the header chart's day selection, hide cache reads, and the assertions the old Where's HTML tests made. R8 compares its deltas with the same baseline. Its bottleneck-flag tests (B12–B23) also serve the `flags` store.
 
 `how.test.mjs` drives the restyled How at `/how` (ticket #172) on the `full` and `empty` stores: H1, H2, H5–H7, the shell's How mode (ADR-0047 §6) and the finder's `?p=`, carrying the assertions the old How's HTML tests made.
 

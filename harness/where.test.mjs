@@ -13,12 +13,12 @@ import { DAY_SET, FILTERS, readDeltas } from "./deltas.mjs";
 const baseline = JSON.parse(readFileSync(new URL("baselines/deltas.json", import.meta.url)));
 const LOOPBACK = new Set(["127.0.0.1", "localhost", "[::1]"]);
 
-let browser, full, where, shell;
+let browser, full, flags, where, shell;
 before(async () => {
-  [browser, full] = await Promise.all([chromium.launch(), serveFixture("full")]);
+  [browser, full, flags] = await Promise.all([chromium.launch(), serveFixture("full"), serveFixture("flags")]);
   [where, shell] = await Promise.all(["where", "shell"].map(async a => (await fetch(`${full.url}/api/${a}`)).json()));
 });
-after(async () => { await browser?.close(); full?.stop(); });
+after(async () => { await browser?.close(); full?.stop(); flags?.stop(); });
 
 async function open(url, { theme = "light", reduce = true, filter, init, route } = {}) {
   const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, colorScheme: theme,
@@ -352,6 +352,7 @@ test("the empty store renders Where with its empty states and no error", async (
     const { ctx, page, errors } = await open(`${empty.url}/where`);
     await page.getByText("no usage yet — run an analysis first").waitFor();
     assert.ok(await panel(page, "league").getByText("none in filter").isVisible());
+    assert.equal(await page.getByRole("note", { name: "insight" }).count(), 0);   // B27: nothing to compare
     assert.deepEqual(errors, []);
     await ctx.close();
   } finally { empty.stop(); }
@@ -424,4 +425,118 @@ test("#176: the hook panel's counts, sparks and percentiles are pinned", async (
   try { pinned = JSON.parse(readFileSync(file)); }
   catch { writeFileSync(file, JSON.stringify(seen, null, 1) + "\n"); assert.fail("baseline written; rerun"); }
   assert.deepEqual(seen, pinned);
+});
+
+// ---------- bottleneck flags, errors (ticket #180; bottleneck-flag-scenarios.md) ----------
+// The flags store's plants (cli/test_helpers.py, FLAG_PLANTS) at 14 days:
+// deploy-check 3/30 → 6/30, release-notes 0/25 → 3/25; the near-misses never.
+const PLANTS = ["deploy-check", "release-notes", "nm-ratio", "nm-zero", "nm-floor", "nightly-sync"];
+const row = (page, c) => panel(page, "league").locator(`details[data-k='skill|${c}']`);
+const strip = page => page.getByRole("note", { name: "insight" });
+const flagged = page => panel(page, "league").locator("details[data-flag]").evaluateAll(ds => ds.map(d => [d.dataset.k, d.dataset.flag]));
+
+test("B12, B13, B14: error flags on their league rows in the caution form; near-misses plain; the strip in panel order", async () => {
+  const { ctx, page, errors, requests } = await open(`${flags.url}/where`);
+  assert.deepEqual(await flagged(page), [["skill|deploy-check", "2× errors"], ["skill|release-notes", "new errors"]]);
+  const [caution, tint] = await Promise.all([role(page, "caution"), page.evaluate(() => {
+    const i = document.createElement("i"); i.style.background = "var(--caution-tint)"; document.body.append(i);
+    const c = getComputedStyle(i).backgroundColor; i.remove(); return c; })]);
+  for (const [c, word, now, was] of [["deploy-check", "2× errors", "20%", "was 10%"], ["release-notes", "new errors", "12%", "was 0%"]]) {
+    const summary = row(page, c).locator("> summary");
+    const badge = summary.getByText(word, { exact: true });
+    assert.deepEqual(await badge.evaluate(el => [getComputedStyle(el).color, getComputedStyle(el).backgroundColor]), [caution, tint]);
+    assert.equal(await summary.locator("[data-was]").textContent(), was);
+    assert.ok((await summary.textContent()).includes(now), c);
+  }
+  // near-misses: no flag, no prior figure, and every row one height, flagged or not (B25)
+  for (const c of ["nm-ratio", "nm-zero", "nm-floor"]) {
+    assert.equal(await row(page, c).getAttribute("data-flag"), null, c);
+    assert.equal(await row(page, c).locator("[data-was]").count(), 0, c);
+  }
+  const heights = new Set(await panel(page, "league").locator("#league > details[data-k]:not([data-k=_tail]) > summary")
+    .evaluateAll(ss => ss.map(s => s.getBoundingClientRect().height)));
+  assert.equal(heights.size, 1, [...heights].join());
+  // the strip: between the header and the league, one entry per flag in panel order, its figures the row's
+  const order = await page.locator("main > *").evaluateAll(els => els.map(e => e.dataset.panel ?? e.getAttribute("aria-label")));
+  assert.deepEqual(order.filter(x => ["header", "insight", "league"].includes(x)), ["header", "insight", "league"]);
+  const entries = await strip(page).locator("> *").allTextContents();
+  assert.deepEqual(entries, ["2× errorsConsumer league · deploy-check · 20% · was 10%",
+    "new errorsConsumer league · release-notes · 12% · was 0%"]);
+  assert.deepEqual(errors, []);
+  assert.deepEqual(requests.filter(u => !LOOPBACK.has(new URL(u).hostname)), []);
+  await ctx.close();
+});
+
+test("B26: in the dark theme the flagged badge keeps the caution tokens' colours", async () => {
+  const { ctx, page } = await open(`${flags.url}/where`, { theme: "dark" });
+  const tint = await page.evaluate(() => {
+    const i = document.createElement("i"); i.style.background = "var(--caution-tint)"; document.body.append(i);
+    const c = getComputedStyle(i).backgroundColor; i.remove(); return c; });
+  const badge = row(page, "deploy-check").locator("> summary").getByText("2× errors", { exact: true });
+  assert.deepEqual(await badge.evaluate(el => [getComputedStyle(el).color, getComputedStyle(el).backgroundColor]),
+    [await role(page, "caution"), tint]);
+  await ctx.close();
+});
+
+test("B15: with nothing flagged, the full store at 14 days shows no flag, no prior figure and no strip", async () => {
+  for (const theme of ["light", "dark"]) {
+    const { ctx, page } = await open(`${full.url}/where`, { theme });
+    assert.equal(await page.locator("[data-flag], [data-was]").count(), 0);
+    assert.equal(await strip(page).count(), 0);
+    await ctx.close();
+  }
+});
+
+test("B16, B17, B18: a day set, all, and a prior before the first synced day each say no baseline and flag nothing", async () => {
+  const signals = "errors, latency, tokens, MCP failures";
+  const cases = [[FILTERS.days, "day set selected"], [{ preset: "all", active: [], days: [] }, "all selected"],
+    [{ preset: null, tFrom: "2026-03-05", tTo: "2026-03-20", active: [], days: [] }, "prior window starts before the first synced day"]];
+  for (const [filter, reason] of cases) {
+    const { ctx, page } = await open(`${flags.url}/where`, { filter });
+    assert.equal(await page.locator("[data-flag], [data-was]").count(), 0, reason);
+    assert.deepEqual(await strip(page).locator("> *").allTextContents(), [`no baseline${signals} — ${reason}`]);
+    if (!filter.preset && filter.tFrom) for (const d of Object.values(await readDeltas(page))) assert.equal(d, "—");
+    await ctx.close();
+  }
+});
+
+test("B19, B22: at 90 days the error contrast flags; a flagged consumer's error list is one click away", async () => {
+  const { ctx, page } = await open(`${flags.url}/where`, { filter: FILTERS["90"] });
+  assert.deepEqual(await flagged(page), [["skill|nightly-sync", "4× errors"]]);
+  await ctx.close();
+  const d14 = await open(`${flags.url}/where`);
+  await row(d14.page, "deploy-check").locator("> summary").click();
+  assert.equal(await row(d14.page, "deploy-check").locator("details > summary").first().textContent(),
+    "6 × error: deploy-check target unreachable");
+  await d14.ctx.close();
+});
+
+test("B20: a change of window, project chip or category re-judges the flags, with no request", async () => {
+  const { ctx, page, requests } = await open(`${flags.url}/where`);
+  const n = requests.length;
+  const win = w => page.getByRole("group", { name: "window" }).getByRole("button", { name: w, exact: true }).click();
+  await win("7");
+  assert.deepEqual(await flagged(page), []);
+  assert.equal(await strip(page).count(), 0);
+  await win("14");
+  assert.deepEqual(await flagged(page), [["skill|deploy-check", "2× errors"], ["skill|release-notes", "new errors"]]);
+  await page.getByRole("group", { name: "projects" }).getByRole("button", { name: "beacon" }).click();
+  assert.deepEqual(await flagged(page), [["skill|release-notes", "new errors"]]);   // deploy-check's rise is in atlas
+  assert.equal(await strip(page).locator("> *").count(), 1);
+  await panel(page, "league").getByRole("group", { name: "categories" }).getByRole("button", { name: /^skill/ }).click();
+  assert.equal(await row(page, "release-notes").count(), 0);
+  assert.equal(await strip(page).count(), 0);
+  assert.equal(requests.length, n);
+  await ctx.close();
+});
+
+test("B23: the flags store's league is the full store's plus its plants: display floors unchanged", async () => {
+  const keys = async url => {
+    const { ctx, page } = await open(url, { filter: FILTERS["90"] });
+    const ks = await panel(page, "league").locator("#league > details[data-k]").evaluateAll(ds => ds.map(d => d.dataset.k));
+    await ctx.close();
+    return ks;
+  };
+  const [a, b] = await Promise.all([keys(`${full.url}/where`), keys(`${flags.url}/where`)]);
+  assert.deepEqual(new Set(b), new Set([...a, ...PLANTS.map(c => `skill|${c}`)]));
 });

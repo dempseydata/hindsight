@@ -29,7 +29,7 @@ export function App() {
   return (
     <>
       <header className="sticky top-2 z-10 mx-auto mt-2 flex max-w-7xl flex-wrap items-center gap-4 rounded-lg bg-bar px-4 py-2 text-sm text-bar-ink shadow-md">
-        <b className="font-semibold">hindsight</b>
+        <h1 className="font-semibold">hindsight</h1>
         <Tabs />
         {filters && <Preset />}
         <div className="ml-auto flex items-center gap-2">
@@ -128,7 +128,7 @@ function FilterStrip({ shown }: { shown: string[] }) {
           return (
             <button key={p} type="button" aria-pressed={S.active.has(p)} onClick={() => toggleChip(p)}
               aria-label={gone ? `${p}, hidden` : undefined} title={gone ? "workspace folder gone" : undefined}
-              className={cn("inline-flex items-center gap-1 rounded-md border border-line bg-well px-2 py-0.5 font-mono text-xs text-ink2 hover:bg-muted aria-pressed:border-accent aria-pressed:bg-accent-tint aria-pressed:text-accent",
+              className={cn("inline-flex items-center gap-1 rounded-md border border-line bg-well px-2 py-0.5 font-mono text-xs text-ink2 hover:border-ink3 aria-pressed:border-accent aria-pressed:bg-accent-tint aria-pressed:text-accent",
                 gone && "border-dashed")}>
               {gone && <EyeOff className="size-3" aria-hidden />}{p}
             </button>

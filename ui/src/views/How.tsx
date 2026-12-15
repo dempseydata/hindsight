@@ -34,7 +34,7 @@ export function How() {
         <nav aria-label="projects" className="flex flex-wrap gap-1.5">
           {j.projects.map(p => (
             <a key={p} href={`/how?p=${encodeURIComponent(p)}`} aria-current={p === j.project ? "page" : undefined}
-              className="rounded-md border border-line bg-well px-2 py-0.5 font-mono text-xs text-ink2 hover:bg-muted aria-[current=page]:border-accent aria-[current=page]:bg-accent-tint aria-[current=page]:text-accent">
+              className="rounded-md border border-line bg-well px-2 py-0.5 font-mono text-xs text-ink2 hover:border-ink3 aria-[current=page]:border-accent aria-[current=page]:bg-accent-tint aria-[current=page]:text-accent">
               {p}
             </a>))}
         </nav>
@@ -83,7 +83,7 @@ function Status() {
               </ul>
             </div>))}
         </div>
-        <p className={cn("mt-2", mono)}>
+        <p className={cn("mt-2 text-pretty", mono)}>
           {`narrative written ${nar.written} by ${nar.model}`}
           {nar.stale && <> · <span className="text-caution">stale — the ledger or the ADRs have moved since; the next analysis run regenerates it</span></>}
         </p>
@@ -170,7 +170,7 @@ function Aside() {
         <div key={s.name} data-stage={s.name} className={cn("rounded-md border border-line bg-panel px-3 py-2", mark(s.hue), !s.count && "border-dashed")}>
           <b className={cn("block text-sm", s.count ? "text-ink" : "text-ink2")}>{s.name}</b>
           <small className={cn("flex gap-2", mono)}>
-            {s.count ? `${s.count} events · ${span(s.first, s.last)}` : <>{hatch}nothing observed</>}
+            {s.count ? <span>{`${s.count} events · `}<span className="whitespace-nowrap">{span(s.first, s.last)}</span></span> : <>{hatch}nothing observed</>}
           </small>
           <span className={cn("block break-words", mono)}>{mk}</span>
         </div>)

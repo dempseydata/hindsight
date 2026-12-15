@@ -2,7 +2,7 @@
 
 Authority: push + tracker yes · End state: branch only · Baseline: 375 tests, 39 s
 
-Order: #167 → #168 → #169 → #170 → #171 → #172 → #173. Human (skipped): #174 (waits on PR #149).
+Order: #167 → #168 → #169 → #170 → #171 → #172 → #173. Human (skipped at the shift): #174 (waited on PR #149); worked after the operator merged #149, on night-shift/restyle-record.
 Human-verified (built, left open if unmet): #167 (S1 calibration against ADR-0029 on the real store, operator judges any miss).
 Contracts: ADR-0047.
 
@@ -14,7 +14,8 @@ Contracts: ADR-0047.
 | #170 | closed | 778cab7 | 2 | 414 tests, 51 s; ui-test 33 | floor 527 / 7 rows / 1787 (baseline 754 / 2 / 2395); deltas equal; round 1 put the sparks on Recharts (#132), restored the blob-escape test and the page description; round 2 added chart.tsx to LICENSE |
 | #171 | closed | d1a7c37 | 1 | 404 tests, 47–52 s; ui-test 53 | floor league 512 / page 2214 (gate 897 / 3223); deltas equal; 91-element inventory complete; fix round added the tail-note test, fixed S2's font race and the inherited-key blank page. One unittest run in 12 errored, during the fixer's concurrent harness run, and did not recur; cause unconfirmed |
 | #172 | closed | 5bb4b14 | 0 | 401 tests, 50 s; ui-test 61 | floor Status 184, page 5039 (gate 280; same card as HEAD's selector); review clean; all of cli/assets/ and the old HTML assembly removed, since nothing else referenced them |
-| #173 | closed | (this commit) | 1 (one line, orchestrator) | 400 tests, 53 s; ui-test 61 | --o-* gone; /app/<view> aliases retired; tabler licence removed; living docs describe the bundle; X3 proved in a clean copy with no node_modules; fix: permissions.md still cited what.js |
+| #173 | closed | 91307a6 | 1 (one line, orchestrator) | 400 tests, 53 s; ui-test 61 | --o-* gone; /app/<view> aliases retired; tabler licence removed; living docs describe the bundle; X3 proved in a clean copy with no node_modules; fix: permissions.md still cited what.js |
+| #174 | closed | (this commit) | 2 | 401 tests, 51 s; ui-test 63 | Impeccable critique/polish/audit ran degraded (one context, no separate reviewers); 8 fixes, 12 recorded ignores; shadow colour tokenised; floor unchanged |
 
 ## Owed
 - #169: S4 compares the breakage banner: build the store with `build_fixture_store(..., breakage=True)`; the measured `full` store has none, by design.
@@ -57,6 +58,9 @@ Contracts: ADR-0047.
 - #173: X2's "the tree" read as code plus living docs; history (docs/adr, background/, ledgers, .scratch/night-shift) and the derived DESIGN.md exempt — ADR? no
 - #173: /app/<view> aliases retired (ADR-0047 §3 calls them previews until cut-over); /app/ stays as the asset path — ADR? no
 - #173: the token contract's blocks-agree check now covers every role across all four theme blocks — ADR? no
+- #174: `.impeccable/critique/` and `.impeccable/design.json` tracked (gitignore `.impeccable/*` with exceptions); other .impeccable files stay ignored — ADR? no
+- #174: shadow colour tokenised as `--shadow`, offsets `--lift-*`, in all four theme blocks — ADR? no (extends ADR-0046's roles)
+- #174: brand is the page h1; empty tables say "none in filter", Hooks before capture says it is a gap — ADR? no
 
 ## Blocked
 
@@ -74,3 +78,4 @@ Contracts: ADR-0047.
 - #171: one unexplained unittest error in 12 runs (ResourceWarning: unclosed file printed alongside); watch for recurrence.
 - #172: How.tsx's hatch tooltip says "not observed" on superseded items too; the escape test now only checks that no page is built on the server (the UI test is the real check); former name checked on mocked data only (no renamed project in the store).
 - #173: docs/flows.md:80 and docs/architecture.md:202 cite serve.py line numbers past the file's end (other doc line refs are stale too); `(?!o-)` in test_tokens' `_blocks` is dead; the stdlib-import test misses imports inside functions.
+- #174: .impeccable/design.json's component snippets still hold a literal `rgb(0 0 0 / .1)`; Hooks' "in window" line also shows when a project filter empties the table; the Impeccable run was degraded (no separate reviewers, no critique snapshot).

@@ -32,7 +32,7 @@ export function Finder({ projects, pick }: { projects: string[]; pick: (p: strin
         className="m-auto mt-24 w-full max-w-md rounded-lg border border-line bg-panel p-0 text-ink shadow-lg backdrop:bg-bg/60">
         <div className="flex items-center gap-2 border-b border-line px-3">
           <Search className="size-4 text-ink3" aria-hidden />
-          <input role="combobox" aria-expanded aria-controls="finder-list" aria-autocomplete="list"
+          <input role="combobox" aria-label="project" aria-expanded aria-controls="finder-list" aria-autocomplete="list"
             aria-activedescendant={matches[at] ? `finder-${at}` : undefined}
             value={q} placeholder="project"
             onChange={e => { setQ(e.target.value); setAt(0) }}

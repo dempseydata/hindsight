@@ -29,6 +29,8 @@ PAIRS = [
     ("problem", "panel", 4.5), ("problem", "problem-tint", 4.5),
     ("accent", "accent-tint", 4.5), ("ink2", "well", 4.5),
 ] + [(s, "panel", 3) for s in STAGES]   # stage hues are marks: the non-text 3:1
+# roles no pair covers, each still required in every block (§9g): the shadow colour
+ROLES = ["shadow"]
 # ADR-0046 §9g, verbatim, as the header must carry it
 HEADER_RULES = [
     "every colour renders through a token",
@@ -63,7 +65,7 @@ def contract_failures(css):
     fails += [f"header: missing floor rule '{r}'" for r in HEADER_RULES if r not in header]
     for sel, tokens in _blocks(css).items():
         where = f"{BLOCKS[sel]} ({sel.rstrip(' {')})"
-        names = {n for p in PAIRS for n in p[:2]}
+        names = {n for p in PAIRS for n in p[:2]} | set(ROLES)
         for name in sorted(names - {k[2:] for k in tokens}):
             fails.append(f"{where}: --{name} missing")
         for fg, bg, need in PAIRS:
@@ -101,6 +103,12 @@ class TokenContractTest(unittest.TestCase):
             with self.subTest(name=name):
                 broken = re.sub(rf"--{name}:[^;]+;", "", self.css)
                 self.assertIn(f"dark (:root): --{name} missing", contract_failures(broken))
+
+    def test_a_missing_shadow_fails_in_every_block(self):
+        # Tailwind's shadow-md/lg/xl draw in this role, not its default black
+        fails = contract_failures(re.sub(r"--shadow:[^;]+;", "", self.css))
+        self.assertEqual(sorted(f for f in fails if "--shadow" in f),
+                         sorted(f"{t} ({s.rstrip(' {')}): --shadow missing" for s, t in BLOCKS.items()))
 
     def test_a_colour_it_cannot_read_fails(self):
         broken = self.css.replace("--panel: #ffffff;", "--panel: white;")

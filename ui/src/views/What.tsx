@@ -35,7 +35,7 @@ export function What() {
             <p className="text-xs text-ink2">click a day to filter to it, more days to add them, shift-click for a range,
               a selected day again to remove it — a preset or clear empties the selection</p>
           </div>
-          <button type="button" popoverTarget="whelp" aria-label="help" className="ml-auto rounded-md text-ink2 hover:text-ink">
+          <button type="button" popoverTarget="whelp" aria-label="help: Sessions per day" className="ml-auto rounded-md text-ink2 hover:text-ink">
             <CircleHelp className="size-4" aria-hidden />
           </button>
           {/* ADR-0028 §3's counting rule, verbatim (ADR-0030 §5) */}
@@ -63,7 +63,7 @@ function Figure({ f, big, pressed, press }: { f: Fig; big: boolean; pressed: boo
     <span>{f.label}</span><Delta d={f.delta} /></span>
   return (
     <button type="button" aria-pressed={pressed} data-stat={f.label} onClick={press}
-      className={cn("flex w-full rounded-md border border-line bg-well px-3 text-left hover:bg-muted aria-pressed:border-accent",
+      className={cn("flex w-full rounded-md border border-line bg-well px-3 text-left hover:border-ink3 aria-pressed:border-accent",
         big ? "flex-col py-2" : "flex-1 items-center gap-3 py-1")}>
       {big ? <>
         {head}

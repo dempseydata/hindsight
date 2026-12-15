@@ -381,3 +381,27 @@ test("a CLI program or MCP name shadowing an Object.prototype key renders as tex
   assert.deepEqual(errors, []);
   await ctx.close();
 });
+
+test("an empty CLI table under a non-empty lump shows no 'none in filter' line above it", async () => {
+  // every program under the 5-call threshold: the table is empty, the lump is not
+  const route = page => page.route("**/api/where", r => {
+    const w = structuredClone(where);
+    w.tools = w.tools.filter(t => t.ty !== "cli");
+    w.tools.push({ d: shell.range[1], p: "atlas", ty: "cli", c: "jq", n: 2, e: 0, nu: 0, durs: [] });
+    return r.fulfill({ json: w });
+  });
+  const { ctx, page } = await open(`${full.url}/where`, { route });
+  const cli = panel(page, "cli");
+  assert.match(await cli.locator("[data-k=_lump] summary").textContent(), /^1 programs under 5 all-time calls · 2 calls in window/);
+  assert.equal(await cli.getByText("none in filter").count(), 0);
+  await ctx.close();
+});
+
+test("a hooks window before hook capture is a stated gap, not 'none in filter'", async () => {
+  const route = page => page.route("**/api/where", r => r.fulfill({ json: { ...where, hooks: [], cov: { ...where.cov, hook: "2099-01-01" } } }));
+  const { ctx, page } = await open(`${full.url}/where`, { route });
+  const text = await panel(page, "hooks").locator("#hooks").textContent();
+  assert.doesNotMatch(text, /none in filter/);
+  assert.match(text, /hook capture from 2099-01-01 — this window predates it: a gap, not a zero/);
+  await ctx.close();
+});

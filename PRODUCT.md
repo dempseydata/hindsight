@@ -26,14 +26,15 @@ Opened through `/hindsight:ops open` or a browser bookmark at `127.0.0.1:8321`. 
 
 - Read-only, bound to localhost, with a stdlib Python server. The UI is React, Tailwind and shadcn/ui, built on the development side and committed as a bundle (ADR-0044). Nothing is fetched at runtime.
 - `design/tokens.css` is the only styling contract. No colour or spacing value is hard-coded in a component.
-- Ticket 126 freezes content and meaning: every shipped element, the order of Where's panels, the spark system (gaps are never drawn as zero), the 5-call league floor, shaded coverage gaps, the amber/caution form rule and the stage-hue rules (marks only, assigned by position).
-- A density floor is measured at 1440 × 900, at rest. What shows ≥ 3 ledger rows above the fold, with the first at ≤ 697px. Where's first card starts at ≤ 869px. How's Status sits at ≤ 314px. Page heights are What ≤ 4468px and Where ≤ 6354px.
+- Ticket 126 freezes content and meaning: every shipped element, the order of Where's panels, the spark system (gaps are never drawn as zero), the 5-call league floor, shaded coverage gaps, the amber/caution form rule and the stage-hue rules (marks only, assigned by name, then position: Review gold, Release amber, the blue ramp for the rest; ADR-0046 §5).
+- A density floor is measured at 1440 × 900, at rest, in both themes and under reduced motion (ADR-0047 §1, §7, §10). Each view gates on being no worse than its old view's baseline on the synthetic fixture store (`harness/baselines/floor.json`): What's first ledger row, at least 2 ledger rows above the fold, and page height; Where's consumer league top (not its first card) and page height; How's Status top. ADR-0029's hand-measured figures are reported beside the gate, not gating.
 - Motion ends on the exact stored value, does nothing under reduced motion, and never animates a gap through zero.
+- Deliberate deviation: under `prefers-reduced-motion` nothing animates, with no alternative motion, for data honesty — a figure that moves is not yet true (ADR-0046 §7; also in the critique ignore file).
 - Action is the exception. The triggers are an analysis backlog, a tool erroring more than before, a large token swing, a latency shift and a repeated process deviation. Baseline flags for these are not built yet, so the look must leave room for a flagged row.
 
 ## Brand Commitments
 
-None binding. The current look ("The Indigo Deck") is evidence of what was built, not something the new look must keep. The rule that the ok pole is never green and red pairs with blue is open to change, as long as status colours pass colour-vision checks.
+The direction is the category standard in Slate / cobalt with orange alerts (ADR-0046): cobalt marks interaction and current state only, caution is orange, problem is crimson. The old look ("The Indigo Deck", ADR-0007) is superseded. The rule that the ok pole is never green and red pairs with blue is open to change, as long as status colours pass colour-vision checks.
 
 ## Evidence on Hand
 

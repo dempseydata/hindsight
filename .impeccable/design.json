@@ -1,0 +1,789 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-15T02:09:23Z",
+  "title": "Design System: Hindsight",
+  "extensions": {
+    "themes": {
+      "note": "Two themes, one contract (ADR-0017 mechanics, ADR-0046 values). Dark is the :root base in design/tokens.css; light lands behind @media (prefers-color-scheme: light) on :root:not([data-theme=dark]) and in a [data-theme=light] pin block, with a [data-theme=dark] block restating dark so the pin beats the media query. The two light blocks stay identical. colorMeta.canonical is the dark value, colorMeta.light the light value. Tailwind reads names only (ui/src/index.css @theme inline); values arrive at render time when the server inlines tokens.css.",
+      "toggle": "Three-state theme pin: system → light → dark, kept in localStorage, applied before first paint."
+    },
+    "colorMeta": {
+      "bg": {
+        "role": "neutral",
+        "displayName": "Ground",
+        "canonical": "#0d1118",
+        "light": "#f4f6f9",
+        "tokenVar": "var(--bg)",
+        "tonalRamp": [
+          "oklch(15% 0.006 262)",
+          "oklch(26% 0.009 262)",
+          "oklch(38% 0.012 262)",
+          "oklch(49% 0.015 262)",
+          "oklch(61% 0.015 262)",
+          "oklch(72% 0.012 262)",
+          "oklch(84% 0.009 262)",
+          "oklch(95% 0.006 262)"
+        ]
+      },
+      "bg2": {
+        "role": "neutral",
+        "displayName": "Deep Ground",
+        "canonical": "#090c11",
+        "light": "#e8ecf1",
+        "tokenVar": "var(--bg2)",
+        "tonalRamp": [
+          "oklch(15% 0.005 260)",
+          "oklch(26% 0.007 260)",
+          "oklch(38% 0.009 260)",
+          "oklch(49% 0.011 260)",
+          "oklch(61% 0.011 260)",
+          "oklch(72% 0.009 260)",
+          "oklch(84% 0.007 260)",
+          "oklch(95% 0.005 260)"
+        ]
+      },
+      "panel": {
+        "role": "neutral",
+        "displayName": "Card",
+        "canonical": "#131923",
+        "light": "#ffffff",
+        "tokenVar": "var(--panel)",
+        "tonalRamp": [
+          "oklch(15% 0.009 261)",
+          "oklch(26% 0.013 261)",
+          "oklch(38% 0.016 261)",
+          "oklch(49% 0.020 261)",
+          "oklch(61% 0.020 261)",
+          "oklch(72% 0.016 261)",
+          "oklch(84% 0.013 261)",
+          "oklch(95% 0.009 261)"
+        ]
+      },
+      "well": {
+        "role": "neutral",
+        "displayName": "Inset Well",
+        "canonical": "#0f141c",
+        "light": "#f3f5f8",
+        "tokenVar": "var(--well)",
+        "tonalRamp": [
+          "oklch(15% 0.007 260)",
+          "oklch(26% 0.010 260)",
+          "oklch(38% 0.013 260)",
+          "oklch(49% 0.017 260)",
+          "oklch(61% 0.017 260)",
+          "oklch(72% 0.013 260)",
+          "oklch(84% 0.010 260)",
+          "oklch(95% 0.007 260)"
+        ]
+      },
+      "line": {
+        "role": "neutral",
+        "displayName": "Rule",
+        "canonical": "#252e3a",
+        "light": "#e0e5ec",
+        "tokenVar": "var(--line)",
+        "tonalRamp": [
+          "oklch(15% 0.010 256)",
+          "oklch(26% 0.014 256)",
+          "oklch(38% 0.019 256)",
+          "oklch(49% 0.023 256)",
+          "oklch(61% 0.023 256)",
+          "oklch(72% 0.019 256)",
+          "oklch(84% 0.014 256)",
+          "oklch(95% 0.010 256)"
+        ]
+      },
+      "ink": {
+        "role": "neutral",
+        "displayName": "Ink",
+        "canonical": "#e8edf3",
+        "light": "#131a26",
+        "tokenVar": "var(--ink)",
+        "tonalRamp": [
+          "oklch(15% 0.004 253)",
+          "oklch(26% 0.006 253)",
+          "oklch(38% 0.007 253)",
+          "oklch(49% 0.009 253)",
+          "oklch(61% 0.009 253)",
+          "oklch(72% 0.007 253)",
+          "oklch(84% 0.006 253)",
+          "oklch(95% 0.004 253)"
+        ]
+      },
+      "ink2": {
+        "role": "neutral",
+        "displayName": "Ink Secondary",
+        "canonical": "#aab4c2",
+        "light": "#4a5566",
+        "tokenVar": "var(--ink2)",
+        "tonalRamp": [
+          "oklch(15% 0.009 257)",
+          "oklch(26% 0.013 257)",
+          "oklch(38% 0.017 257)",
+          "oklch(49% 0.021 257)",
+          "oklch(61% 0.021 257)",
+          "oklch(72% 0.017 257)",
+          "oklch(84% 0.013 257)",
+          "oklch(95% 0.009 257)"
+        ]
+      },
+      "ink3": {
+        "role": "neutral",
+        "displayName": "Ink Tertiary",
+        "canonical": "#8d98a8",
+        "light": "#5c6878",
+        "tokenVar": "var(--ink3)",
+        "tonalRamp": [
+          "oklch(15% 0.011 258)",
+          "oklch(26% 0.015 258)",
+          "oklch(38% 0.020 258)",
+          "oklch(49% 0.025 258)",
+          "oklch(61% 0.025 258)",
+          "oklch(72% 0.020 258)",
+          "oklch(84% 0.015 258)",
+          "oklch(95% 0.011 258)"
+        ]
+      },
+      "bar": {
+        "role": "secondary",
+        "displayName": "Slate Bar",
+        "canonical": "#253244",
+        "light": "#1d2634",
+        "tokenVar": "var(--bar)",
+        "tonalRamp": [
+          "oklch(15% 0.015 257)",
+          "oklch(26% 0.021 257)",
+          "oklch(38% 0.027 257)",
+          "oklch(49% 0.034 257)",
+          "oklch(61% 0.034 257)",
+          "oklch(72% 0.027 257)",
+          "oklch(84% 0.021 257)",
+          "oklch(95% 0.015 257)"
+        ]
+      },
+      "bar-ink": {
+        "role": "secondary",
+        "displayName": "Bar Ink",
+        "canonical": "#eef2f7",
+        "light": "#f1f4f8",
+        "tokenVar": "var(--bar-ink)",
+        "tonalRamp": [
+          "oklch(15% 0.003 254)",
+          "oklch(26% 0.005 254)",
+          "oklch(38% 0.006 254)",
+          "oklch(49% 0.007 254)",
+          "oklch(61% 0.007 254)",
+          "oklch(72% 0.006 254)",
+          "oklch(84% 0.005 254)",
+          "oklch(95% 0.003 254)"
+        ]
+      },
+      "bar-ink2": {
+        "role": "secondary",
+        "displayName": "Bar Ink Secondary",
+        "canonical": "#b3bfcf",
+        "light": "#a9b4c4",
+        "tokenVar": "var(--bar-ink2)",
+        "tonalRamp": [
+          "oklch(15% 0.011 256)",
+          "oklch(26% 0.015 256)",
+          "oklch(38% 0.020 256)",
+          "oklch(49% 0.024 256)",
+          "oklch(61% 0.024 256)",
+          "oklch(72% 0.020 256)",
+          "oklch(84% 0.015 256)",
+          "oklch(95% 0.011 256)"
+        ]
+      },
+      "seg": {
+        "role": "secondary",
+        "displayName": "Segment",
+        "canonical": "#1a2433",
+        "light": "#2b3546",
+        "tokenVar": "var(--seg)",
+        "tonalRamp": [
+          "oklch(15% 0.013 258)",
+          "oklch(26% 0.018 258)",
+          "oklch(38% 0.024 258)",
+          "oklch(49% 0.029 258)",
+          "oklch(61% 0.029 258)",
+          "oklch(72% 0.024 258)",
+          "oklch(84% 0.018 258)",
+          "oklch(95% 0.013 258)"
+        ]
+      },
+      "s1": {
+        "role": "series",
+        "displayName": "Series 1",
+        "canonical": "#6286bb",
+        "light": "#34527d",
+        "tokenVar": "var(--s1)",
+        "tonalRamp": [
+          "oklch(15% 0.036 258)",
+          "oklch(26% 0.052 258)",
+          "oklch(38% 0.067 258)",
+          "oklch(49% 0.083 258)",
+          "oklch(61% 0.083 258)",
+          "oklch(72% 0.067 258)",
+          "oklch(84% 0.052 258)",
+          "oklch(95% 0.036 258)"
+        ]
+      },
+      "s2": {
+        "role": "series",
+        "displayName": "Series 2",
+        "canonical": "#3f5b86",
+        "light": "#6f8fbd",
+        "tokenVar": "var(--s2)",
+        "tonalRamp": [
+          "oklch(15% 0.031 259)",
+          "oklch(26% 0.045 259)",
+          "oklch(38% 0.058 259)",
+          "oklch(49% 0.071 259)",
+          "oklch(61% 0.071 259)",
+          "oklch(72% 0.058 259)",
+          "oklch(84% 0.045 259)",
+          "oklch(95% 0.031 259)"
+        ]
+      },
+      "s3": {
+        "role": "series",
+        "displayName": "Series 3",
+        "canonical": "#9fb7d8",
+        "light": "#a9bedb",
+        "tokenVar": "var(--s3)",
+        "tonalRamp": [
+          "oklch(15% 0.022 256)",
+          "oklch(26% 0.031 256)",
+          "oklch(38% 0.040 256)",
+          "oklch(49% 0.050 256)",
+          "oklch(61% 0.050 256)",
+          "oklch(72% 0.040 256)",
+          "oklch(84% 0.031 256)",
+          "oklch(95% 0.022 256)"
+        ]
+      },
+      "s4": {
+        "role": "series",
+        "displayName": "Series 4",
+        "canonical": "#c8d3e2",
+        "light": "#c6cfdb",
+        "tokenVar": "var(--s4)",
+        "tonalRamp": [
+          "oklch(15% 0.010 256)",
+          "oklch(26% 0.014 256)",
+          "oklch(38% 0.018 256)",
+          "oklch(49% 0.022 256)",
+          "oklch(61% 0.022 256)",
+          "oklch(72% 0.018 256)",
+          "oklch(84% 0.014 256)",
+          "oklch(95% 0.010 256)"
+        ]
+      },
+      "accent": {
+        "role": "primary",
+        "displayName": "Cobalt",
+        "canonical": "#5f8dff",
+        "light": "#2450d4",
+        "tokenVar": "var(--accent)",
+        "tonalRamp": [
+          "oklch(15% 0.070 265)",
+          "oklch(26% 0.101 265)",
+          "oklch(38% 0.131 265)",
+          "oklch(49% 0.161 265)",
+          "oklch(61% 0.161 265)",
+          "oklch(72% 0.131 265)",
+          "oklch(84% 0.101 265)",
+          "oklch(95% 0.070 265)"
+        ]
+      },
+      "accent-tint": {
+        "role": "primary",
+        "displayName": "Cobalt Tint",
+        "canonical": "#1c2a4c",
+        "light": "#e7edfc",
+        "tokenVar": "var(--accent-tint)",
+        "tonalRamp": [
+          "oklch(15% 0.026 266)",
+          "oklch(26% 0.037 266)",
+          "oklch(38% 0.048 266)",
+          "oklch(49% 0.060 266)",
+          "oklch(61% 0.060 266)",
+          "oklch(72% 0.048 266)",
+          "oklch(84% 0.037 266)",
+          "oklch(95% 0.026 266)"
+        ]
+      },
+      "on-accent": {
+        "role": "primary",
+        "displayName": "On Cobalt",
+        "canonical": "#07112b",
+        "light": "#ffffff",
+        "tokenVar": "var(--on-accent)",
+        "tonalRamp": [
+          "oklch(15% 0.022 265)",
+          "oklch(26% 0.031 265)",
+          "oklch(38% 0.041 265)",
+          "oklch(49% 0.050 265)",
+          "oklch(61% 0.050 265)",
+          "oklch(72% 0.041 265)",
+          "oklch(84% 0.031 265)",
+          "oklch(95% 0.022 265)"
+        ]
+      },
+      "caution": {
+        "role": "tertiary",
+        "displayName": "Alert Orange",
+        "canonical": "#ff8a4c",
+        "light": "#c2410c",
+        "tokenVar": "var(--caution)",
+        "tonalRamp": [
+          "oklch(15% 0.064 47)",
+          "oklch(26% 0.092 47)",
+          "oklch(38% 0.120 47)",
+          "oklch(49% 0.147 47)",
+          "oklch(61% 0.147 47)",
+          "oklch(72% 0.120 47)",
+          "oklch(84% 0.092 47)",
+          "oklch(95% 0.064 47)"
+        ]
+      },
+      "caution-tint": {
+        "role": "tertiary",
+        "displayName": "Alert Orange Tint",
+        "canonical": "#33190c",
+        "light": "#fff1e8",
+        "tokenVar": "var(--caution-tint)",
+        "tonalRamp": [
+          "oklch(15% 0.019 46)",
+          "oklch(26% 0.027 46)",
+          "oklch(38% 0.035 46)",
+          "oklch(49% 0.043 46)",
+          "oklch(61% 0.043 46)",
+          "oklch(72% 0.035 46)",
+          "oklch(84% 0.027 46)",
+          "oklch(95% 0.019 46)"
+        ]
+      },
+      "problem": {
+        "role": "tertiary",
+        "displayName": "Crimson",
+        "canonical": "#f0628f",
+        "light": "#a3123f",
+        "tokenVar": "var(--problem)",
+        "tonalRamp": [
+          "oklch(15% 0.072 3)",
+          "oklch(26% 0.102 3)",
+          "oklch(38% 0.133 3)",
+          "oklch(49% 0.164 3)",
+          "oklch(61% 0.164 3)",
+          "oklch(72% 0.133 3)",
+          "oklch(84% 0.102 3)",
+          "oklch(95% 0.072 3)"
+        ]
+      },
+      "problem-tint": {
+        "role": "tertiary",
+        "displayName": "Crimson Tint",
+        "canonical": "#3a1221",
+        "light": "#fbe9ef",
+        "tokenVar": "var(--problem-tint)",
+        "tonalRamp": [
+          "oklch(15% 0.026 360)",
+          "oklch(26% 0.038 360)",
+          "oklch(38% 0.049 360)",
+          "oklch(49% 0.060 360)",
+          "oklch(61% 0.060 360)",
+          "oklch(72% 0.049 360)",
+          "oklch(84% 0.038 360)",
+          "oklch(95% 0.026 360)"
+        ]
+      },
+      "hatch": {
+        "role": "neutral",
+        "displayName": "Hatch",
+        "canonical": "#6b7a8f",
+        "light": "#8592a6",
+        "tokenVar": "var(--hatch)",
+        "tonalRamp": [
+          "oklch(15% 0.015 257)",
+          "oklch(26% 0.021 257)",
+          "oklch(38% 0.028 257)",
+          "oklch(49% 0.034 257)",
+          "oklch(61% 0.034 257)",
+          "oklch(72% 0.028 257)",
+          "oklch(84% 0.021 257)",
+          "oklch(95% 0.015 257)"
+        ]
+      },
+      "stage-1": {
+        "role": "stage",
+        "displayName": "Stage Ramp 1",
+        "canonical": "#bcd4f1",
+        "light": "#1c3b5f",
+        "tokenVar": "var(--stage-1)",
+        "tonalRamp": [
+          "oklch(15% 0.019 253)",
+          "oklch(26% 0.027 253)",
+          "oklch(38% 0.036 253)",
+          "oklch(49% 0.044 253)",
+          "oklch(61% 0.044 253)",
+          "oklch(72% 0.036 253)",
+          "oklch(84% 0.027 253)",
+          "oklch(95% 0.019 253)"
+        ]
+      },
+      "stage-2": {
+        "role": "stage",
+        "displayName": "Stage Ramp 2",
+        "canonical": "#9abfea",
+        "light": "#244c7b",
+        "tokenVar": "var(--stage-2)",
+        "tonalRamp": [
+          "oklch(15% 0.029 253)",
+          "oklch(26% 0.042 253)",
+          "oklch(38% 0.054 253)",
+          "oklch(49% 0.067 253)",
+          "oklch(61% 0.067 253)",
+          "oklch(72% 0.054 253)",
+          "oklch(84% 0.042 253)",
+          "oklch(95% 0.029 253)"
+        ]
+      },
+      "stage-3": {
+        "role": "stage",
+        "displayName": "Stage Ramp 3",
+        "canonical": "#78aae2",
+        "light": "#2c5d96",
+        "tokenVar": "var(--stage-3)",
+        "tonalRamp": [
+          "oklch(15% 0.039 252)",
+          "oklch(26% 0.056 252)",
+          "oklch(38% 0.073 252)",
+          "oklch(49% 0.090 252)",
+          "oklch(61% 0.090 252)",
+          "oklch(72% 0.073 252)",
+          "oklch(84% 0.056 252)",
+          "oklch(95% 0.039 252)"
+        ]
+      },
+      "stage-4": {
+        "role": "stage",
+        "displayName": "Stage Ramp 4",
+        "canonical": "#5795db",
+        "light": "#346fb2",
+        "tokenVar": "var(--stage-4)",
+        "tonalRamp": [
+          "oklch(15% 0.049 253)",
+          "oklch(26% 0.070 253)",
+          "oklch(38% 0.092 253)",
+          "oklch(49% 0.113 253)",
+          "oklch(61% 0.113 253)",
+          "oklch(72% 0.092 253)",
+          "oklch(84% 0.070 253)",
+          "oklch(95% 0.049 253)"
+        ]
+      },
+      "stage-5": {
+        "role": "stage",
+        "displayName": "Stage Ramp 5",
+        "canonical": "#3982d5",
+        "light": "#4180c8",
+        "tokenVar": "var(--stage-5)",
+        "tonalRamp": [
+          "oklch(15% 0.058 254)",
+          "oklch(26% 0.083 254)",
+          "oklch(38% 0.108 254)",
+          "oklch(49% 0.134 254)",
+          "oklch(61% 0.134 254)",
+          "oklch(72% 0.108 254)",
+          "oklch(84% 0.083 254)",
+          "oklch(95% 0.058 254)"
+        ]
+      },
+      "stage-review": {
+        "role": "stage",
+        "displayName": "Review Gold",
+        "canonical": "#d9bd4a",
+        "light": "#8a6d00",
+        "tokenVar": "var(--stage-review)",
+        "tonalRamp": [
+          "oklch(15% 0.054 95)",
+          "oklch(26% 0.078 95)",
+          "oklch(38% 0.101 95)",
+          "oklch(49% 0.124 95)",
+          "oklch(61% 0.124 95)",
+          "oklch(72% 0.101 95)",
+          "oklch(84% 0.078 95)",
+          "oklch(95% 0.054 95)"
+        ]
+      },
+      "stage-release": {
+        "role": "stage",
+        "displayName": "Release Amber",
+        "canonical": "#e8a04c",
+        "light": "#b45309",
+        "tokenVar": "var(--stage-release)",
+        "tonalRamp": [
+          "oklch(15% 0.052 68)",
+          "oklch(26% 0.075 68)",
+          "oklch(38% 0.097 68)",
+          "oklch(49% 0.120 68)",
+          "oklch(61% 0.120 68)",
+          "oklch(72% 0.097 68)",
+          "oklch(84% 0.075 68)",
+          "oklch(95% 0.052 68)"
+        ]
+      },
+      "stage-off": {
+        "role": "stage",
+        "displayName": "Stage Off",
+        "canonical": "#8d98a8",
+        "light": "#5c6878",
+        "tokenVar": "var(--stage-off)",
+        "tonalRamp": [
+          "oklch(15% 0.011 258)",
+          "oklch(26% 0.015 258)",
+          "oklch(38% 0.020 258)",
+          "oklch(49% 0.025 258)",
+          "oklch(61% 0.025 258)",
+          "oklch(72% 0.020 258)",
+          "oklch(84% 0.015 258)",
+          "oklch(95% 0.011 258)"
+        ]
+      }
+    },
+    "typographyMeta": {
+      "display": {
+        "displayName": "Display numeral",
+        "purpose": "The one large figure per view, in the key-figures block."
+      },
+      "figure": {
+        "displayName": "Figure",
+        "purpose": "Stat figures in the key-figures column; 1rem on Where's eight-figure grid."
+      },
+      "title": {
+        "displayName": "Title",
+        "purpose": "Card headings with a 16px icon, and the brand."
+      },
+      "body": {
+        "displayName": "Body",
+        "purpose": "Ledger titles, insight strip, How narrative, breakage banner."
+      },
+      "caption": {
+        "displayName": "Caption",
+        "purpose": "Sub-lines, the filter-strip note, the page description."
+      },
+      "label": {
+        "displayName": "Label",
+        "purpose": "Uppercase stat and column heads; badges, chips, dates and the synced line."
+      }
+    },
+    "patterns": [
+      {
+        "name": "hatch-fill",
+        "value": "repeating-linear-gradient(135deg, var(--hatch) 0 1.5px, transparent 1.5px 4px)",
+        "purpose": "Not observed: pre-capture days, pending sessions, a stage with nothing observed, a superseded item. Never zero or low."
+      }
+    ],
+    "aliases": {
+      "note": "shadcn semantic names aliased onto the roles in tokens.css",
+      "map": {
+        "background": "bg",
+        "foreground": "ink",
+        "card": "panel",
+        "popover": "panel",
+        "primary": "accent",
+        "primary-foreground": "on-accent",
+        "secondary": "well",
+        "muted": "well",
+        "muted-foreground": "ink3",
+        "accent-foreground": "on-accent",
+        "destructive": "problem",
+        "border": "line",
+        "input": "line",
+        "ring": "accent",
+        "chart-1": "s1",
+        "chart-2": "s2",
+        "chart-3": "s3",
+        "chart-4": "s4"
+      }
+    },
+    "radiusScale": {
+      "base": "--radius: 8px",
+      "sm": "calc(var(--radius) * 0.6)",
+      "md": "calc(var(--radius) * 0.8)",
+      "lg": "var(--radius)",
+      "xl": "calc(var(--radius) * 1.4)"
+    },
+    "shadows": [
+      {
+        "name": "shadow-md",
+        "value": "0 4px 6px -1px var(--shadow), 0 2px 4px -2px var(--shadow)",
+        "purpose": "The sticky floating top bar only."
+      },
+      {
+        "name": "shadow-lg",
+        "value": "0 10px 15px -3px var(--shadow), 0 4px 6px -4px var(--shadow)",
+        "purpose": "Help popovers and the ⌘K finder dialog."
+      }
+    ],
+    "motion": [
+      {
+        "name": "header-reveal",
+        "value": "opacity fade-in, 300ms, motion-safe only (tw-animate-css animate-in fade-in duration-300)",
+        "purpose": "The header visual (What heatmap, Where token chart and key figures) on load. Every other chart uses isAnimationActive={false}."
+      },
+      {
+        "name": "reduced-motion",
+        "value": "@media (prefers-reduced-motion: reduce) { animation and transition durations and delays 0s; scroll-behavior auto }",
+        "purpose": "Nothing animates under reduced motion, with no alternative motion: deliberate deviation for data honesty (ADR-0046 §7; PRODUCT.md; .impeccable/critique/ignore.md)."
+      }
+    ],
+    "breakpoints": [
+      {
+        "name": "md",
+        "value": "768px",
+        "purpose": "How's aside beside the runs column."
+      },
+      {
+        "name": "container",
+        "value": "80rem",
+        "purpose": "max-w-7xl page and top-bar cap."
+      }
+    ]
+  },
+  "components": [
+    {
+      "name": "Top Bar with View Tabs",
+      "kind": "nav",
+      "refersTo": "top-bar",
+      "description": "The floating command strip: brand, segmented view tabs, window preset, finder trigger, theme pin.",
+      "html": "<header class=\"ds-bar\"><b class=\"ds-brand\">hindsight</b><nav class=\"ds-seg\" aria-label=\"views\"><a class=\"ds-seg-item\" aria-current=\"page\" href=\"#\">what</a><a class=\"ds-seg-item\" href=\"#\">where</a><a class=\"ds-seg-item\" href=\"#\">how</a></nav><div class=\"ds-seg ds-mono\" role=\"group\" aria-label=\"window\"><button class=\"ds-seg-item\">7</button><button class=\"ds-seg-item\" aria-pressed=\"true\">28</button><button class=\"ds-seg-item\">all</button></div><button class=\"ds-pin ds-mono\"><svg width=\"16\" height=\"16\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\"><circle cx=\"11\" cy=\"11\" r=\"8\"/><path d=\"m21 21-4.3-4.3\"/></svg>⌘K</button></header>",
+      "css": ".ds-bar{font-family: var(--font); display:flex;align-items:center;gap:16px;padding:8px 16px;border-radius:8px;background:var(--bar);color:var(--bar-ink);font-size:14px;box-shadow:0 4px 6px -1px rgb(0 0 0 / .1),0 2px 4px -2px rgb(0 0 0 / .1)} .ds-brand{font-weight:600} .ds-mono{font-family:var(--mono);font-size:12px} .ds-seg{display:inline-flex;gap:2px;padding:2px;border-radius:6.4px;background:var(--seg);color:var(--bar-ink2)} .ds-seg-item{border:0;background:none;color:inherit;font:inherit;padding:4px 10px;border-radius:6.4px;text-decoration:none;cursor:pointer} .ds-seg-item:hover{color:var(--bar-ink)} .ds-seg-item[aria-current=page],.ds-seg-item[aria-pressed=true]{background:var(--accent);color:var(--on-accent)} .ds-seg-item:focus-visible,.ds-pin:focus-visible{outline:2px solid var(--accent);outline-offset:2px} .ds-pin{margin-left:auto;display:inline-flex;align-items:center;gap:8px;border:0;padding:4px 8px;border-radius:6.4px;background:var(--seg);color:var(--bar-ink2);cursor:pointer} .ds-pin:hover{color:var(--bar-ink)}"
+    },
+    {
+      "name": "Project Chip",
+      "kind": "chip",
+      "refersTo": "chip",
+      "description": "A filter-strip chip: filters, never switches; pressed takes the accent tint.",
+      "html": "<button class=\"ds-chip\">hindsight</button><button class=\"ds-chip\" aria-pressed=\"true\">notes</button><button class=\"ds-chip ds-chip-gone\">old-probe</button>",
+      "css": ".ds-chip{font-family:var(--mono);font-size:12px;margin-right:6px;padding:2px 8px;border-radius:6.4px;border:1px solid var(--line);background:var(--well);color:var(--ink2);cursor:pointer} .ds-chip:hover{border-color:var(--ink3)} .ds-chip:focus-visible{outline:2px solid var(--accent);outline-offset:2px} .ds-chip:active{border-color:var(--accent)} .ds-chip[aria-pressed=true]{border-color:var(--accent);background:var(--accent-tint);color:var(--accent)} .ds-chip-gone{border-style:dashed}"
+    },
+    {
+      "name": "Badges",
+      "kind": "chip",
+      "refersTo": "badge-chip",
+      "description": "The four badge kinds: record chip, caution, problem, now. A status always carries its word.",
+      "html": "<span class=\"ds-badge\">subagent</span> <span class=\"ds-badge ds-caution\">pending</span> <span class=\"ds-badge ds-problem\">refused</span> <span class=\"ds-badge ds-now\">now</span>",
+      "css": ".ds-badge{display:inline-block;font-family:var(--mono);font-size:12px;line-height:20px;padding:0 6px;border-radius:4.8px;white-space:nowrap;border:1px solid var(--line);background:var(--well);color:var(--ink2)} .ds-caution{border:0;background:var(--caution-tint);color:var(--caution)} .ds-problem{border:0;background:var(--problem-tint);color:var(--problem)} .ds-now{border:0;background:var(--accent-tint);color:var(--accent)}"
+    },
+    {
+      "name": "Card with Inset Well",
+      "kind": "card",
+      "refersTo": "card",
+      "description": "The flat data chassis: titled head with caption, then an inset well holding a chart or table.",
+      "html": "<section class=\"ds-card\"><div class=\"ds-head\"><h2 class=\"ds-title\">Tokens per day</h2><p class=\"ds-sub\">OTel where captured, else the transcript</p></div><div class=\"ds-well\"><svg width=\"100%\" height=\"48\" viewBox=\"0 0 120 48\"><rect x=\"4\" y=\"20\" width=\"10\" height=\"28\" fill=\"var(--s1)\"/><rect x=\"18\" y=\"8\" width=\"10\" height=\"40\" fill=\"var(--s1)\"/><rect x=\"32\" y=\"0\" width=\"10\" height=\"48\" fill=\"var(--hatch)\" opacity=\".35\"/><rect x=\"46\" y=\"28\" width=\"10\" height=\"20\" fill=\"var(--s1)\"/></svg></div></section>",
+      "css": ".ds-card{font-family: var(--font); border:1px solid var(--line);border-radius:8px;background:var(--panel);color:var(--ink);overflow:hidden} .ds-head{padding:12px 16px 8px} .ds-title{margin:0;font-size:14px;font-weight:600} .ds-sub{margin:0;font-size:12px;color:var(--ink2)} .ds-well{margin:0 16px 12px;padding:8px;border-radius:6.4px;background:var(--well)}"
+    },
+    {
+      "name": "Display Numeral",
+      "kind": "custom",
+      "refersTo": "display-numeral",
+      "description": "The one large figure a view carries, with its label, delta, caption and trend spark.",
+      "html": "<button class=\"ds-num\" aria-pressed=\"true\"><span class=\"ds-num-head\"><span>sessions</span><span>+12% ↑</span></span><b class=\"ds-num-fig\">1,284</b><small class=\"ds-num-cap\">in the selected window</small><svg width=\"100%\" height=\"32\" viewBox=\"0 0 100 32\" preserveAspectRatio=\"none\"><path d=\"M0 24 L20 18 L40 20 L60 8 L80 14 L100 6\" fill=\"none\" stroke=\"var(--s1)\" stroke-width=\"1.5\"/></svg></button>",
+      "css": ".ds-num{display:flex;flex-direction:column;width:14rem;padding:8px 12px;text-align:left;border:1px solid var(--line);border-radius:6.4px;background:var(--well);color:var(--ink);cursor:pointer;font-family: var(--font); } .ds-num:hover{border-color:var(--ink3)} .ds-num[aria-pressed=true]{border-color:var(--accent)} .ds-num:focus-visible{outline:2px solid var(--accent);outline-offset:2px} .ds-num-head{display:flex;justify-content:space-between;font-family:var(--mono);font-size:12px;text-transform:uppercase;color:var(--ink2)} .ds-num-fig{margin-top:4px;font-family:var(--mono);font-size:48px;font-weight:600;line-height:1;font-variant-numeric:tabular-nums} .ds-num-cap{margin-top:4px;font-size:12px;color:var(--ink2)}"
+    },
+    {
+      "name": "Flagged Exception with Insight Strip",
+      "kind": "card",
+      "refersTo": "badge-caution",
+      "description": "A flagged card: dashed caution border and an insight strip carrying the caution word and a computed sentence.",
+      "html": "<section class=\"ds-flag\"><div class=\"ds-flag-body\">Sessions per day</div><p class=\"ds-strip\"><span class=\"ds-strip-badge\">pending</span><span>14 sessions awaiting analysis since 2026-12-01 — run an analysis</span></p></section>",
+      "css": ".ds-flag{font-family: var(--font); border:1px dashed var(--caution);border-radius:8px;background:var(--panel);color:var(--ink)} .ds-flag-body{padding:12px 16px;font-size:14px;font-weight:600} .ds-strip{margin:0;display:flex;align-items:center;gap:8px;padding:6px 16px;border-top:1px dashed var(--caution);font-size:14px} .ds-strip-badge{font-family:var(--mono);font-size:12px;line-height:20px;padding:0 6px;border-radius:4.8px;background:var(--caution-tint);color:var(--caution)}"
+    },
+    {
+      "name": "Stage Panel",
+      "kind": "card",
+      "refersTo": "card",
+      "description": "How's identity chassis: a 3px stage-hue left rule; nothing observed goes dashed with a hatched swatch.",
+      "html": "<div class=\"ds-stage\" style=\"border-left-color:var(--stage-review)\"><b>Review</b><small>12 events · 3–9 Dec</small></div><div class=\"ds-stage ds-stage-empty\" style=\"border-left-color:var(--stage-5)\"><b>Learn</b><small><span class=\"ds-hatch\"></span>nothing observed</small></div>",
+      "css": ".ds-stage{font-family: var(--font); display:block;margin-bottom:8px;padding:8px 12px;border:1px solid var(--line);border-left:3px solid;border-radius:6.4px;background:var(--panel);color:var(--ink)} .ds-stage b{display:block;font-size:14px} .ds-stage small{display:flex;gap:8px;align-items:center;font-family:var(--mono);font-size:12px;color:var(--ink2)} .ds-stage-empty{border-style:dashed;border-left-style:solid} .ds-stage-empty b{color:var(--ink2)} .ds-hatch{width:24px;height:12px;border-radius:4.8px;background:var(--hatch-fill)}"
+    },
+    {
+      "name": "Finder",
+      "kind": "input",
+      "refersTo": "finder",
+      "description": "The ⌘K project finder: a modal combobox over a listbox; the active option takes the accent tint.",
+      "html": "<div class=\"ds-finder\" role=\"dialog\" aria-label=\"find a project\"><input class=\"ds-finder-in\" placeholder=\"project\" aria-label=\"project\"><ul class=\"ds-finder-list\" role=\"listbox\"><li role=\"option\" aria-selected=\"true\">hindsight</li><li role=\"option\">notes</li></ul></div>",
+      "css": ".ds-finder{width:28rem;border:1px solid var(--line);border-radius:8px;background:var(--panel);color:var(--ink);box-shadow:0 10px 15px -3px rgb(0 0 0 / .1),0 4px 6px -4px rgb(0 0 0 / .1)} .ds-finder-in{width:100%;box-sizing:border-box;padding:8px 12px;border:0;border-bottom:1px solid var(--line);background:transparent;color:var(--ink);font-family:var(--mono);font-size:14px;outline:none} .ds-finder-in::placeholder{color:var(--ink3)} .ds-finder-in:focus-visible{box-shadow:inset 0 -2px 0 var(--accent)} .ds-finder-list{list-style:none;margin:0;padding:4px} .ds-finder-list li{padding:4px 8px;border-radius:6.4px;font-family:var(--mono);font-size:14px;cursor:pointer} .ds-finder-list li:hover,.ds-finder-list li[aria-selected=true]{background:var(--accent-tint);color:var(--accent)}"
+    }
+  ],
+  "narrative": {
+    "northStar": "The Category Standard",
+    "overview": "Hindsight looks like a polished product dashboard in the shadcn/ui idiom, built at product grade and then held to a tool's density (ADR-0046 §1). The bar is the category, not a novel world: a floating slate top bar, full-width cards beneath it, inset wells for every chart and table, one display numeral per view, and a key-figures column beside the header visual. The look carries no metaphor of its own, so the data's honesty rules can carry the identity: gaps stay gaps, hatching means not observed, and the one alert colour always says its word.\n\nThe palette is a 60/30/10 split. Slate grounds and cards take the 60, the slate bar and its segmented controls the 30, and cobalt the 10, spent only on interaction and the current state. Orange is the single alert colour; crimson is the problem role, moved off red so it reads apart from the orange. There is no green and no ok role. Type is a two-face system: Schibsted Grotesk for interface prose, JetBrains Mono for every figure and label. Motion is a single opacity reveal on the header visual; every other chart is drawn at its value from the first frame. ADR-0007's look was superseded by ADR-0046.",
+    "keyCharacteristics": [
+      "Floating top bar (brand, view tabs, window preset, ⌘K finder, theme pin) over flat full-width cards.",
+      "One display numeral per view; a key-figures column of stat figures, each with its trend spark.",
+      "Inset wells hold every chart and table; cards are flat with a 1px line border.",
+      "Cobalt for interaction and current state only; orange caution always carries its word; crimson problem; no green.",
+      "Diagonal hatching for every not-observed state, never for zero.",
+      "Two themes, one contract: `design/tokens.css` is the only place a value lives."
+    ],
+    "rules": [
+      {
+        "name": "The Cobalt Means Now Rule",
+        "body": "The accent marks interaction and the current state only: current tab, pressed control, selected day, now marker, focus ring. It never marks a record, never carries body text, never fills a large surface.",
+        "section": "colors"
+      },
+      {
+        "name": "The Caution Says Its Word Rule",
+        "body": "Caution appears only as text, as a dashed border, or as a filled badge carrying its word, never as a bare swatch. The rule covers `stage-release` too, which sits within 1.06:1 of caution.",
+        "section": "colors"
+      },
+      {
+        "name": "The No Good News Rule",
+        "body": "Problem never pairs with green, and there is no ok role. A record badge is the neutral chip; a delta that is not a rising cost is `ink2`, arrow only; caution never appears on a delta.",
+        "section": "colors"
+      },
+      {
+        "name": "The Series Ink Rule",
+        "body": "Chart data ink comes from `s1`–`s4` and, for errors, `problem`. Status and stage roles never draw data.",
+        "section": "colors"
+      },
+      {
+        "name": "The Stage Mark Rule",
+        "body": "Stage hues carry identity only, as marks (a 3px left rule on a stage panel or run card), never as text, chart data or a status; ink and status roles never key a stage.",
+        "section": "colors"
+      },
+      {
+        "name": "The Hatching Rule",
+        "body": "Hatching means not observed (pre-capture days, pending sessions, a stage with nothing observed, a superseded item), never zero and never low.",
+        "section": "colors"
+      },
+      {
+        "name": "The Floating Few Rule",
+        "body": "Only the top bar, popovers and the finder cast shadows; a card never does, and a card's state is shown by its border, never by lift.",
+        "section": "elevation"
+      }
+    ],
+    "dos": [
+      "**Do** take every colour, radius and spacing value from `design/tokens.css` through its Tailwind names; change a value there, never in a view.",
+      "**Do** keep one display numeral per view (JetBrains Mono 600, 3rem) and put every other figure in the key-figures column.",
+      "**Do** put charts and tables in an inset well (`well`, 6.4px radius) inside a flat card (`panel`, 1px `line`, 8px radius).",
+      "**Do** feed gaps as null so a spark breaks rather than dropping to zero, and hatch with `--hatch-fill` for anything not observed.",
+      "**Do** give every status badge its word: `pending` in caution, `lost`/`refused` in problem, `now` in accent; records take the neutral chip.",
+      "**Do** limit motion to the header visual's opacity fade (300ms, `motion-safe`), with every other chart drawn at its value from the first frame; under `prefers-reduced-motion` nothing animates, by the one global rule (a deliberate deviation recorded in PRODUCT.md and the critique ignore file)."
+    ],
+    "donts": [
+      "**Don't** use cobalt to mark a record, carry body text or fill a large surface.",
+      "**Don't** show caution or `stage-release` as a bare swatch, and never put caution on a delta.",
+      "**Don't** introduce a green or an ok role, or pair problem with good-news colour.",
+      "**Don't** draw chart data with status or stage tokens; data ink is `s1`–`s4`, errors `problem`.",
+      "**Don't** use a stage hue as text, chart data or a status; it is a 3px rule or dot on How only.",
+      "**Don't** use hatching to mean zero or low.",
+      "**Don't** put a shadow on a card; only the top bar (`shadow-md`), popovers and the finder (`shadow-lg`) float.",
+      "**Don't** write a hex, pixel spacing or radius literal into a component."
+    ]
+  }
+}

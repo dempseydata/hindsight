@@ -1,392 +1,324 @@
 ---
 name: Hindsight
-description: Local observability over Claude Code history — Tabler's layout and card grammar on the indigo deck's palette, for one operator, in a dark and a light theme.
-# Values below are the dark theme (the :root base in design/tokens.css).
-# Light-theme values live in tokens.css's light blocks and in the sidecar.
+description: Local observability over Claude Code history, served as a dense tool dashboard in slate and cobalt.
 colors:
-  bg: "#0b0d14"
-  panel: "#141826"
-  border: "#272e45"
-  text: "#dde2f0"
-  dim: "#9aa3bd"
-  faint: "#6f7794"
-  accent: "#7c9bff"
-  accent-ink: "#0b0d14"
-  compare: "#f0b23f"
-  ok: "#7c9bff"
-  ok-text: "#a3b8ff"
-  ok-fill: "#7c9bff"
-  ok-on: "#0b0d14"
-  caution: "#e3b859"
-  caution-text: "#eac878"
-  caution-fill: "#e3b859"
-  caution-on: "#0b0d14"
-  problem: "#f27878"
-  problem-text: "#f79b9b"
-  problem-fill: "#f27878"
-  problem-on: "#0b0d14"
-  neutral-fill: "#6c7491"
-  neutral-on: "#ffffff"
-  ink-1: "#82a9e8"
-  ink-2: "#5c83c4"
-  ink-3: "#41639b"
-  ink-4: "#2b4468"
-  spark: "#82a9e8"
-  gapline: "#4c5470"
-  axis: "#6f7794"
-  stage-1: "#2fc4c4"
-  stage-2: "#a98cf5"
-  stage-3: "#e07ad8"
-  stage-4: "#f0995a"
-  stage-5: "#d4c95a"
-  stage-off: "#6f7794"
+  bg: "#0d1118"
+  bg2: "#090c11"
+  panel: "#131923"
+  well: "#0f141c"
+  line: "#252e3a"
+  ink: "#e8edf3"
+  ink2: "#aab4c2"
+  ink3: "#8d98a8"
+  bar: "#253244"
+  bar-ink: "#eef2f7"
+  bar-ink2: "#b3bfcf"
+  seg: "#1a2433"
+  s1: "#6286bb"
+  s2: "#3f5b86"
+  s3: "#9fb7d8"
+  s4: "#c8d3e2"
+  accent: "#5f8dff"
+  accent-tint: "#1c2a4c"
+  on-accent: "#07112b"
+  caution: "#ff8a4c"
+  caution-tint: "#33190c"
+  problem: "#f0628f"
+  problem-tint: "#3a1221"
+  hatch: "#6b7a8f"
+  stage-1: "#bcd4f1"
+  stage-2: "#9abfea"
+  stage-3: "#78aae2"
+  stage-4: "#5795db"
+  stage-5: "#3982d5"
+  stage-review: "#d9bd4a"
+  stage-release: "#e8a04c"
+  stage-off: "#8d98a8"
 typography:
-  page-title:
-    fontFamily: "system-ui, 'Helvetica Neue', sans-serif"
-    fontSize: "20px"
+  display:
+    fontFamily: "JetBrains Mono Variable, ui-monospace, monospace"
+    fontSize: "3rem"
     fontWeight: 600
-    lineHeight: 1.4
-  card-title:
-    fontFamily: "system-ui, 'Helvetica Neue', sans-serif"
-    fontSize: "16px"
-    fontWeight: 500
-  brand:
-    fontFamily: "system-ui, 'Helvetica Neue', sans-serif"
-    fontSize: "15px"
-    fontWeight: 600
-  body:
-    fontFamily: "system-ui, 'Helvetica Neue', sans-serif"
-    fontSize: "13px"
-    fontWeight: 400
-    lineHeight: 1.5
-  caps:
-    fontFamily: "system-ui, 'Helvetica Neue', sans-serif"
-    fontSize: "11px"
-    fontWeight: 500
-    letterSpacing: "0.04em"
-  badge:
-    fontFamily: "system-ui, 'Helvetica Neue', sans-serif"
-    fontSize: "11px"
-    fontWeight: 500
-    lineHeight: 1.6
-  stat:
-    fontFamily: "ui-monospace, 'SF Mono', Menlo, monospace"
-    fontSize: "24px"
+    lineHeight: 1
+    fontFeature: "tnum"
+  figure:
+    fontFamily: "JetBrains Mono Variable, ui-monospace, monospace"
+    fontSize: "1.125rem"
     fontWeight: 600
     lineHeight: 1.25
-  data:
-    fontFamily: "ui-monospace, 'SF Mono', Menlo, monospace"
-    fontSize: "12px"
-    fontWeight: 400
-  label:
-    fontFamily: "ui-monospace, 'SF Mono', Menlo, monospace"
-    fontSize: "10px"
+    fontFeature: "tnum"
+  title:
+    fontFamily: "Schibsted Grotesk Variable, system-ui, sans-serif"
+    fontSize: "0.875rem"
     fontWeight: 600
-    letterSpacing: "0.05em"
+    lineHeight: 1.43
+  body:
+    fontFamily: "Schibsted Grotesk Variable, system-ui, sans-serif"
+    fontSize: "0.875rem"
+    fontWeight: 400
+    lineHeight: 1.43
+  caption:
+    fontFamily: "Schibsted Grotesk Variable, system-ui, sans-serif"
+    fontSize: "0.75rem"
+    fontWeight: 400
+    lineHeight: 1.33
+  label:
+    fontFamily: "JetBrains Mono Variable, ui-monospace, monospace"
+    fontSize: "0.75rem"
+    fontWeight: 400
+    lineHeight: 1.33
 rounded:
-  card: "8px"
-  panel: "6px"
-  control: "2px"
+  sm: "4.8px"
+  md: "6.4px"
+  lg: "8px"
 spacing:
-  gutter: "12px"
-  card-gap: "16px"
-  card-pad: "20px"
-  section: "24px"
-  cell: "0.75rem"
-  gap-sm: "0.35rem"
+  xs: "2px"
+  sm: "6px"
+  md: "8px"
+  lg: "12px"
+  xl: "16px"
 components:
   top-bar:
-    backgroundColor: "{colors.panel}"
-    textColor: "{colors.text}"
-    typography: "{typography.brand}"
-    height: "56px"
-  nav-item:
-    backgroundColor: "{colors.panel}"
-    textColor: "{colors.dim}"
-    padding: "0 0.75rem"
-    height: "56px"
-  nav-item-current:
-    backgroundColor: "{colors.panel}"
-    textColor: "{colors.text}"
-    padding: "0 0.75rem"
-    height: "56px"
+    backgroundColor: "{colors.bar}"
+    textColor: "{colors.bar-ink}"
+    rounded: "{rounded.lg}"
+    padding: "8px 16px"
+  segment:
+    backgroundColor: "{colors.seg}"
+    textColor: "{colors.bar-ink2}"
+    rounded: "{rounded.md}"
+    padding: "4px 10px"
+  segment-current:
+    backgroundColor: "{colors.accent}"
+    textColor: "{colors.on-accent}"
+    rounded: "{rounded.md}"
   card:
     backgroundColor: "{colors.panel}"
-    textColor: "{colors.text}"
-    rounded: "{rounded.card}"
-    padding: "20px"
-  card-head:
-    textColor: "{colors.text}"
-    typography: "{typography.card-title}"
-    padding: "0.75rem 20px"
-    height: "65px"
-  card-table-head:
-    backgroundColor: "{colors.bg}"
-    textColor: "{colors.dim}"
-    typography: "{typography.caps}"
-    padding: "0.5rem 20px"
-  stage-panel:
-    backgroundColor: "{colors.panel}"
-    textColor: "{colors.text}"
-    rounded: "{rounded.panel}"
-    padding: "0.9rem 1.1rem"
-  stat-card:
-    backgroundColor: "{colors.panel}"
-    textColor: "{colors.text}"
-    rounded: "{rounded.card}"
-    padding: "20px"
-  badge-ok:
-    backgroundColor: "{colors.ok-fill}"
-    textColor: "{colors.ok-on}"
-    typography: "{typography.badge}"
-    rounded: "{rounded.panel}"
-    padding: "0 0.4rem"
-  badge-caution:
-    backgroundColor: "{colors.caution-fill}"
-    textColor: "{colors.caution-on}"
-    typography: "{typography.badge}"
-    rounded: "{rounded.panel}"
-    padding: "0 0.4rem"
-  badge-problem:
-    backgroundColor: "{colors.problem-fill}"
-    textColor: "{colors.problem-on}"
-    typography: "{typography.badge}"
-    rounded: "{rounded.panel}"
-    padding: "0 0.4rem"
-  chip-button:
-    backgroundColor: "{colors.panel}"
-    textColor: "{colors.dim}"
-    rounded: "{rounded.control}"
-    padding: "0.2rem 0.55rem"
-  chip-button-on:
-    backgroundColor: "{colors.panel}"
-    textColor: "{colors.accent}"
-    rounded: "{rounded.control}"
-    padding: "0.2rem 0.55rem"
-  theme-toggle:
-    backgroundColor: "{colors.panel}"
-    textColor: "{colors.dim}"
-    rounded: "{rounded.control}"
-    padding: "0.2rem 0.55rem"
-  help-popover:
-    backgroundColor: "{colors.panel}"
-    textColor: "{colors.text}"
-    rounded: "{rounded.card}"
+    textColor: "{colors.ink}"
+    rounded: "{rounded.lg}"
     padding: "12px 16px"
-  breakage-banner-problem:
+  inset-well:
+    backgroundColor: "{colors.well}"
+    rounded: "{rounded.md}"
+    padding: "8px"
+  stat-figure:
+    backgroundColor: "{colors.well}"
+    textColor: "{colors.ink}"
+    typography: "{typography.figure}"
+    rounded: "{rounded.md}"
+    padding: "4px 12px"
+  display-numeral:
+    backgroundColor: "{colors.well}"
+    textColor: "{colors.ink}"
+    typography: "{typography.display}"
+    rounded: "{rounded.md}"
+    padding: "8px 12px"
+  chip:
+    backgroundColor: "{colors.well}"
+    textColor: "{colors.ink2}"
+    typography: "{typography.label}"
+    rounded: "{rounded.md}"
+    padding: "2px 8px"
+  chip-pressed:
+    backgroundColor: "{colors.accent-tint}"
+    textColor: "{colors.accent}"
+  badge-chip:
+    backgroundColor: "{colors.well}"
+    textColor: "{colors.ink2}"
+    typography: "{typography.label}"
+    rounded: "{rounded.sm}"
+    padding: "0 6px"
+  badge-caution:
+    backgroundColor: "{colors.caution-tint}"
+    textColor: "{colors.caution}"
+    typography: "{typography.label}"
+    rounded: "{rounded.sm}"
+    padding: "0 6px"
+  badge-problem:
+    backgroundColor: "{colors.problem-tint}"
+    textColor: "{colors.problem}"
+    typography: "{typography.label}"
+    rounded: "{rounded.sm}"
+    padding: "0 6px"
+  badge-now:
+    backgroundColor: "{colors.accent-tint}"
+    textColor: "{colors.accent}"
+    typography: "{typography.label}"
+    rounded: "{rounded.sm}"
+    padding: "0 6px"
+  finder:
     backgroundColor: "{colors.panel}"
-    textColor: "{colors.problem-text}"
-    rounded: "{rounded.panel}"
-    padding: "0.55rem 0.9rem"
-  breakage-banner-informational:
-    backgroundColor: "{colors.panel}"
-    textColor: "{colors.ok-text}"
-    rounded: "{rounded.panel}"
-    padding: "0.55rem 0.9rem"
-  error-group:
-    backgroundColor: "{colors.bg}"
-    textColor: "{colors.text}"
-    typography: "{typography.data}"
-    padding: "0.1rem 0"
+    textColor: "{colors.ink}"
+    rounded: "{rounded.lg}"
+    width: "28rem"
 ---
-
-<!--
-DERIVED DOCUMENTATION — generated from the shipped artifact (cli/serve.py,
-cli/assets/, design/tokens.css) for Impeccable's tooling. design/tokens.css
-remains the sole authoritative direction contract; the server inlines it into
-every page at render time. On any conflict between this file and tokens.css,
-tokens.css wins. Re-derive this file whenever tokens.css or the UI's visual
-system changes. Re-derived 2026-09-30 from the Tabler layout and card-grammar
-restyle (spec #50, ADR-0029, ADR-0030; tickets #51–#56), including the
-post-shift change that puts record badges on the ok role.
--->
 
 # Design System: Hindsight
 
 ## Overview
 
-**Creative North Star: "The Indigo Deck"**
+**Creative North Star: "The Category Standard"**
 
-Hindsight is an observability workhorse in the Grafana/Honeycomb lineage. Since ADR-0029 it is a mix, chosen strand by strand on real data: **Tabler's layout and card grammar, on the Indigo deck's palette**. Tabler is a reference, not a dependency — nothing is vendored; its shell, cards, card-tables, stat cards, filled badges, help popovers and icon set were ported by hand into `design/tokens.css` and `cli/assets/`. The palette, type, and honesty grammar are the incumbent deck's (ADR-0007): near-black indigo ground, elevated panels, one periwinkle voice, system faces, bar sparks on a shared 30-day axis. Two themes ship from one token contract (ADR-0017): the dark deck is the `:root` base; the light "C · Ledger" derivation keeps every hue and role on a white ground with recessed panels and borders over elevation. The surface is server-rendered HTML with inline SVG charts and inline SVG glyphs — no dependencies, no imagery, no webfont, no runtime font fetches.
+Hindsight looks like a polished product dashboard in the shadcn/ui idiom, built at product grade and then held to a tool's density (ADR-0046 §1). The bar is the category, not a novel world: a floating slate top bar, full-width cards beneath it, inset wells for every chart and table, at most one display numeral per view (none on How), and a key-figures column beside the header visual. The look carries no metaphor of its own, so the data's honesty rules can carry the identity: gaps stay gaps, hatching means not observed, and the one alert colour always says its word.
 
-Two chassis carry everything, on purpose (ADR-0029 §4): the **card** (8px) holds data; the **stage panel** (6px, 3px stage-hue left rule) marks stage identity. The radius is the only structural difference between them. No density trim was taken — Tabler's 20px card padding and 65px card headers were measured against the old deck and kept, knowing the pages grow.
-
-The system's second trait is honesty grammar: missing data is drawn as absence, never as zero. A day without data is a gap in a bar spark, an unknown value is an em-dash, unpaired calls read "+n?", pre-coverage regions are shaded, and a trend spark breaks before the first synced day and across unselected days. Any sentence stating a coverage gap stays visible under its card title; only explanation moves behind a help `?`.
+The palette is a 60/30/10 split. Slate grounds and cards take the 60, the slate bar and its segmented controls the 30, and cobalt the 10, spent only on interaction and the current state. Orange is the single alert colour; crimson is the problem role, moved off red so it reads apart from the orange. There is no green and no ok role. Type is a two-face system: Schibsted Grotesk for interface prose, JetBrains Mono for every figure and label. Motion is a single opacity reveal on the header visual; every other chart is drawn at its value from the first frame. ADR-0007's look was superseded by ADR-0046.
 
 **Key Characteristics:**
-- Tabler horizontal shell: 56px top bar, 56px nav row, page header, 1320px container.
-- Two chassis: card (8px, ruled 65px header, 20px body) for data; stage panel (6px, 3px stage rule) for stage identity.
-- Dense data type: 13px body, 11–12px monospace figures, 24px stat-card values, uppercase 10–11px labels.
-- One accent (periwinkle) for interaction and current state; amber reserved for selection; status carried by filled badges in the ok / caution / problem roles.
-- Every colour on screen is a `var(--o-*)` token from `design/tokens.css`; no literals in view code.
+- Floating top bar (brand, view tabs, window preset, ⌘K finder, theme pin) over flat full-width cards.
+- At most one display numeral per view (none on How); a key-figures column of stat figures, each with its trend spark.
+- Inset wells hold every chart and table; cards are flat with a 1px line border.
+- Cobalt for interaction and current state only; orange caution always carries its word; crimson problem; no green.
+- Diagonal hatching for every not-observed state, never for zero.
+- Two themes, one contract: `design/tokens.css` is the only place a value lives.
 
 ## Colors
 
-One set of roles, two value sets: dark is a near-black indigo ground with cool blue-grey text tiers, one periwinkle voice, and a desaturated blue ink ramp; light keeps every hue family and deepens it for contrast on a white ground. Values below read dark · light. Every `-text` weight and every fill/on pair clears AA in both themes (fill/on pairs: ok 7.38 · 6.81, caution 10.41 · 4.69, problem 7.15 · 5.24, neutral 4.62 · 4.61).
+A cool slate field with a single cobalt voice and one orange alarm; two themes share every role, and only values change between them (dark is the `:root` base, light arrives by system preference or the `data-theme` pin).
 
 ### Primary
-- **Periwinkle** (`--o-accent`, #7c9bff · #2f4fc9): the single interactive voice — links, the nav row's 2px current-view rule, chip-button on-state text and border, the 2px top bar on the pressed stat card, focus rings and strokes, the checkbox `accent-color`, and underlined link-buttons inside notes. Never body text, never a large fill. `--o-accent-ink` (#0b0d14 · #ffffff) is the reserved on-accent ink; nothing fills a surface with accent, so it has no call site.
-- **Selection Amber** (`--o-compare`, #f0b23f · #956609): selection only — the selected token-chart column wash at `--o-wash-sel` (0.06 · 0.12) with its selection rule at `--o-wash-rule` (0.7 · 1), and in-window heatmap cells at four opacities (0.3 · 0.55 · 0.8 · 1), an empty in-window day at `--o-wash-sel`.
+- **Cobalt** (`accent` #5f8dff dark / #2450d4 light): the current view tab, the pressed window preset, a pressed chip's text and rule, the selected heatmap day's stroke, the now marker, links and inline code in a ledger title. Never body text, never a large surface, never a record.
+- **Cobalt Tint** (`accent-tint` #1c2a4c / #e7edfc): the fill behind a pressed chip, a selected day, the finder's highlighted option and the `now` badge.
+- **On Cobalt** (`on-accent` #07112b / #ffffff): text on a filled cobalt segment.
 
-### Semantic
-Each role has three weights: the bright weight for non-text marks, the `-text` weight for text on a surface, and a `-fill` / `-on` pair for filled badges.
-- **Signal Blue** (ok: `--o-ok` #7c9bff · #2f4fc9 / `--o-ok-text` #a3b8ff · #2c49bd / `--o-ok-fill` #7c9bff · #2f4fc9 on `--o-ok-on` #0b0d14 · #ffffff): the "fine" pole, deliberately blue. Text weight: inline `code` in ledger entries, the informational breakage banner, the falling delta on a cost card. Fill: the `empty` and `trivial` status badges, the `now` run badge, the `informational` tier badge — and every record badge (project, continuation, subagent count, ADR count, type and category badges on where).
-- **Caution Amber** (`--o-caution` #e3b859 · #a87d08 / `--o-caution-text` #eac878 · #846007 / `--o-caution-fill` on `--o-caution-on` #0b0d14 · #14182a): the `pending` badge; the invalid-declaration warning's dashed border (bright) with its heading and code in the `-text` weight; `stale` markers on How.
-- **Problem Red** (`--o-problem` #f27878 · #c23c3c / `--o-problem-text` #f79b9b · #ac3232 / `--o-problem-fill` on `--o-problem-on` #0b0d14 · #ffffff): the `lost` and `refused` badges and the `problem` tier badge (fill); error counts, the `N ×` of a nested error group, a category chip's ` · N err`, the problem breakage banner and the rising delta on a cost card (`-text`); the banner border and the error series under a bar spark (bright).
-- **Neutral** (`--o-neutral-fill` #6c7491 · #7a829c on `--o-neutral-on` #ffffff · #14182a): in the contract for a status with no role; no badge uses it.
+### Secondary
+- **Slate Bar** (`bar` #253244 / #1d2634): the top bar, in both themes a dark band. `bar-ink` (#eef2f7 / #f1f4f8) for the brand and hovered controls, `bar-ink2` (#b3bfcf / #a9b4c4) for resting controls.
+- **Segment** (`seg` #1a2433 / #2b3546): the recessed track of the view tabs, the window preset, the finder trigger and the theme pin.
 
-### Chart Ink
-Data volume never borrows the accent or semantic hues; it has its own desaturated blue ramp, ordered by contrast against the panel — ink-1 is always the most visible step, so it is the lightest in dark and the darkest in light.
-- **Ink 1–4** (#82a9e8 → #2b4468 · #24406e → #b9c4dd): stacked token-chart segments (input / output / cache-create / cache-read), and the heatmap's sequential ramp (ink-4 lowest quartile up to ink-1), an empty day on `--o-border`.
-- **Spark Blue** (`--o-spark`, #82a9e8 · #24406e): bar-spark call bars and the trend spark's line; its area under the line at `--o-wash-spark` (0.16 · 0.2).
-- **Gapline** (`--o-gapline`, #4c5470 · #ccd2e2): pre-coverage shading on OTEL-fed bar sparks at `--o-wash-precov` (0.22 · 0.35).
-- **Axis** (`--o-axis`, #6f7794 · #a0a8be): non-text chart lines only. Axis *text* is `--o-dim`; the dark axis value is 3.99:1 on panel, below AA for text (ticket #47).
-
-### Stage Identity
-A categorical palette for How: which declared stage a stage panel or run card belongs to, carried only by a 3px left rule (inline `--stage`, falling back to `--o-stage-off`). Labels stay `--o-text`; no `-text` weight exists.
-- **Stage 1–5** (Teal #2fc4c4 · #096060, Violet #a98cf5 · #6137c5, Magenta #e07ad8 · #922a82, Orange #f0995a · #8a4209, Gold #d4c95a · #61570d): positional per declaration, cycling past five; light values hold ≥6.5:1 on the light panel.
-- **Stage Off** (`--o-stage-off`, #6f7794 · #525a74): off-script run cards, the unbucketed lane, undeclared stages.
+### Tertiary
+- **Alert Orange** (`caution` #ff8a4c / #c2410c, on `caution-tint` #33190c / #fff1e8): the flagged-exception form (dashed border, insight strip badge), the onset marker, the `pending` badge, a stale narrative and an invalid declaration. Always with its word.
+- **Crimson** (`problem` #f0628f / #a3123f, on `problem-tint` #3a1221 / #fbe9ef): errors in tables and the errors spark, a rising cost delta, the `lost` and `refused` badges, the problem breakage tier.
 
 ### Neutral
-- **Ground** (`--o-bg`, #0b0d14 · #fcfcfe): the page; also the tint of card-table header and group rows and the recess of an open detail row.
-- **Panel** (`--o-panel`, #141826 · #f1f3f9): top bar, nav row, cards, stat cards, stage panels, chips, popovers, banners.
-- **Border** (`--o-border`, #272e45 · #d9dde9): every border, card-header rule, row rule, and the top bar and nav row's bottom rule.
-- **Text** (`--o-text`, #dde2f0 · #14182a): primary text and the current nav item.
-- **Dim** (`--o-dim`, #9aa3bd · #4a5169): secondary text — pretitle, description, card subtitles, labels, table heads, deltas, notes, axis text, idle nav items and help `?`.
-- **Faint** (`--o-faint`, #6f7794 · #767e98): the quietest tier; shipped only as a run card's hover border. Not for text (3.99 · 3.63:1).
+- **Ground** (`bg` #0d1118 / #f4f6f9) and **Deep Ground** (`bg2` #090c11 / #e8ecf1): the page; `bg` at 60% also dims the page behind the finder.
+- **Card** (`panel` #131923 / #ffffff): every card, popover and the finder.
+- **Inset Well** (`well` #0f141c / #f3f5f8): chart and table wells, stat figures, table heads, ledger day rows, chips.
+- **Rule** (`line` #252e3a / #e0e5ec): every 1px border and row divider; the empty heatmap level.
+- **Ink ramp** (`ink` #e8edf3 / #131a26, `ink2` #aab4c2 / #4a5566, `ink3` #8d98a8 / #5c6878): primary text, secondary text and labels, tertiary column heads and axis text. All three clear 4.5:1 on `panel` and `well` in both themes.
+- **Series** (`s1`–`s4`, dark #6286bb #3f5b86 #9fb7d8 #c8d3e2 / light #34527d #6f8fbd #a9bedb #c6cfdb): chart data ink only. `s1` draws every spark and the heatmap's four levels (at 25/50/75/100%); `s1`–`s4` stack the token chart's input, output, cache-create and cache-read.
+- **Hatch** (`hatch` #6b7a8f / #8592a6): the ink of `--hatch-fill`, a 135° repeating stripe (1.5px line in a 4px period).
+- **Stage hues** (`stage-1`–`stage-5` a blue ramp, `stage-review` gold #d9bd4a / #8a6d00, `stage-release` amber #e8a04c / #b45309, `stage-off` = `ink3`): How's stage identity marks. Review and Release match the whole stage name, ignoring case; other declared stages take ramp steps in declared order, cycling past five.
 
 ### Named Rules
-**The One-Contract Rule.** Both themes live in `design/tokens.css` and nowhere else: dark verbatim in `:root`, light behind `@media (prefers-color-scheme: light)` guarded `:root:not([data-theme="dark"])`, plus `[data-theme="light"]` / `[data-theme="dark"]` pin blocks. A new token lands in all four; the two light blocks stay identical; view code never branches on theme.
-**The Token-Only Ink Rule.** Every colour renders via a `var(--o-*)` token. View code contains no colour literals; the only non-token paint is `transparent` on hit-target rects and the idle nav rule. Theme-sensitive opacities go through the wash tokens, never literals.
-**The Red-With-Blue Rule.** The ok pole is periwinkle blue, never green; red pairs with blue (Few) — in banners, tier badges and cost-card deltas alike. Nothing in the system is green.
-**The Filled-Badge Rule.** Badge text sits in its role's `-on` weight on its `-fill`; everywhere else semantic text uses the `-text` weight and the bright weight marks only.
-**The Amber-Caution Rule.** Selection amber never carries text and appears only as a cell or column fill, or the selection rule, in a header visual. Caution appears only as `-text`-weight text, a dashed border, or a filled badge carrying its word — never an unlabelled swatch, never a delta. The same form rule separates `--o-stage-5` from caution on How.
-**The Own-Ink Rule.** Chart volume ink comes only from the ink/spark tokens. The one semantic colour permitted in a chart is `--o-problem`, for the error series beneath its bar spark.
-**The Stage-Rule Rule.** Stage hues are non-text marks only — left rules — positional per declaration, never chart ink and never a stand-in for a semantic role.
+**The Cobalt Means Now Rule.** The accent marks interaction and the current state only: current tab, pressed control, selected day, now marker, focus ring. It never marks a record, never carries body text, never fills a large surface.
+
+**The Caution Says Its Word Rule.** Caution appears only as text, as a dashed border, or as a filled badge carrying its word, never as a bare swatch. The rule covers `stage-release` too, which sits within 1.06:1 of caution.
+
+**The No Good News Rule.** Problem never pairs with green, and there is no ok role. A record badge is the neutral chip; a delta that is not a rising cost is `ink2`, arrow only; caution never appears on a delta.
+
+**The Series Ink Rule.** Chart data ink comes from `s1`–`s4` and, for errors, `problem`. Status and stage roles never draw data.
+
+**The Stage Mark Rule.** Stage hues carry identity only, as marks (a 3px left rule on a stage panel or run card), never as text, chart data or a status; ink and status roles never key a stage.
+
+**The Hatching Rule.** Hatching means not observed (pre-capture days, pending sessions, a stage with nothing observed, a superseded item), never zero and never low.
 
 ## Typography
 
-**Body Font:** system-ui (with 'Helvetica Neue', sans-serif)
-**Data/Label Font:** ui-monospace (with 'SF Mono', Menlo, monospace)
+**Display / Body Font:** Schibsted Grotesk Variable (fallback `system-ui, sans-serif`), a compact grotesk with enough character to keep dense prose readable at 12–14px.
+**Label / Mono Font:** JetBrains Mono Variable (fallback `ui-monospace, monospace`), for every figure, label, badge, chip, date and code token. Both faces are OFL and bundled through Fontsource; nothing is fetched at runtime.
 
-**Character:** Zero-fetch system faces, identical in both themes. The sans carries prose, titles, badges and Tabler's uppercase caps labels; the monospace carries everything that is a datum — values, figures, deltas, chips, table heads over data, axis text — with `tabular-nums` where figures align in columns.
+There is no sans display size: the largest type on any view is a mono figure. Tabular numerals on every stat figure and numeric table column.
 
 ### Hierarchy
-- **Stat** (600, 24px `--o-stat-size`, 1.25, mono, tabular-nums): stat-card values only. The largest type on any screen.
-- **Page title** (600, 20px, 1.4): the view name in the page header.
-- **Card title** (500, 16px): every card header, glyph first.
-- **Brand** (600, 15px): the top bar's wordmark. The sunk-cost panel's measured median reuses 15px in mono.
-- **Body** (400, 13px, 1.5): default prose, ledger entry text, stage and run names.
-- **Data** (400, 12px, mono): numeric cells, code, raw-entry `pre` (1.5 when multi-line), the page description (12px sans) and popover text (12px/1.5 sans) share the size. Verbatim error text steps to 11px/1.5 mono `--o-dim`.
-- **Caps** (500, 11px, 0.04em, UPPERCASE, sans, `--o-dim`): stat-card labels, card-table header and group rows, and where's `<th>` heads, numeric ones included — one header type across every card-table (ADR-0029 amendment). The pretitle is its 10px/600 sibling.
-- **Label** (600, 10–11px, mono, 0.05em, UPPERCASE, `--o-dim`): How's section headings and fact heads (10px), ledger entry section heads (11px).
-- **Small mono** (400, 11px): card subtitles and notes are 11px sans `--o-dim`; deltas, counts, chip buttons, the theme toggle, run metadata and error occurrences are 11px mono. Badges are 500 11px/1.6 sans. Chart axis text is 9px mono `--o-dim`.
-
-### Named Rules
-**The Mono-Datum Rule.** If it is a number, a label over data, or an identifier in a chip, it is monospace; if it is prose, a title or a badge word, it is the sans. Columns of figures carry tabular figures.
+- **Display** (JetBrains Mono 600, 3rem, line-height 1, tabular): the display numeral, one per view, inside the key-figures block.
+- **Figure** (JetBrains Mono 600, 1.125rem on What, 1rem on Where's eight-figure grid, tabular): stat figures in the key-figures column; Where's measured medians at 0.875rem.
+- **Title** (Schibsted 600, 0.875rem, with a 16px Lucide icon in `ink2`): card headings and the brand.
+- **Body** (Schibsted 400, 0.875rem): ledger titles, insight strip, How narrative, breakage banner.
+- **Caption** (Schibsted 400, 0.75rem, `ink2`): sub-lines under titles, the filter-strip note, the page description.
+- **Label** (JetBrains Mono 400, 0.75rem, uppercase for stat heads and table/ledger column heads; lowercase for badges, chips, dates and the synced line): `ink2` on stat heads, `ink3` on table heads.
 
 ## Layout
 
-A Tabler horizontal shell, centred in a 1320px container with 12px gutters. From the top: a 56px **top bar** (brand left, theme toggle right) and a 56px **nav row** (three glyph-led links, the current one on a 2px accent bottom rule), both on `--o-panel` with a 1px `--o-border` bottom rule; then the **page header** 24px below — a wrapping flex row holding pretitle, title and description on the left and the actions slot on the right (window presets, clear, hide cache reads on What and Where; empty on How), gaps 0.75rem × 1.5rem; then the **page body** 24px below, closing on 2rem. The body opens with breakage banners (1rem apart), then the project chip row with its note (and where's coverage line), then on What and Where the header visual as the first card.
+A single centred column capped at 80rem (1280px) with 16px side padding; the top bar shares the cap and floats 8px from the viewport top (sticky). Cards stack full-width with a 12px gap. Inside a card, the head is 16px horizontal and 10–12px vertical; bodies are inset wells with 8px padding or edge-to-edge tables with 12px cell padding (6px vertical).
 
-Cards stack with 16px between them. Stat cards sit in a four-column grid at 16px gaps, two columns at ≤720px. Card bodies pad 20px; card-table rows pad 0.75rem 20px with 1.5rem column gaps, full-bleed to the card edge, header and group rows 0.5rem 20px. What's ledger is a three-column card-table (`minmax(0,12rem) 1fr auto`: project · session · counts); an open row's entry indents 40px. Where's league keeps its six-column grid (`minmax(9rem,1fr) 128px 3.5rem 3rem 4.5rem 4.5rem`); nested error groups leave it — plain summaries indented 0.6rem, occurrences a further 1rem, verbatim text wrapping. How is a two-column grid (260px aside of stage panels · 1fr), run card bodies a 200px + 1fr grid; both collapse to one column at ≤760px. Wide charts scroll horizontally inside their card, newest day at the right. Chip rows flex-wrap at 0.35rem.
+The header visual is a row: the display numeral (14rem on What, 13rem on Where), the inset well holding the heatmap or token chart (flexible, scrolls horizontally, scrolled to the newest day), and the key-figures column (16rem of three stacked figures on What; a 32rem 2×4 grid of eight on Where). How lays out a 16rem aside of stage panels beside the runs column from the `md` breakpoint (768px) and stacks below it.
+
+Rhythm is Tailwind's 4px step, used at 2, 6, 8, 12 and 16px; 6px is the gap between chips and between key figures. The density floor (ADR-0046 §8; PRODUCT.md) is measured at 1440 × 900, at rest, in both themes, and no change may lose to it.
 
 ## Elevation & Depth
 
-Per theme. Dark is a hybrid: tonal layering (panel over ground) plus one resting shadow, `--o-elev`, on cards, stat cards and stage panels alike — Tabler's `0 1px 2px` card shadow was not adopted. Light is flat at rest (`--o-elev: none`): borders over elevation, the indigo panels reading as recessed fields on white. Floating surfaces take `--o-elev-float` in both themes. Depth also runs inward: card-table header rows and open detail rows recess to `--o-bg`. The top bar and nav row draw their bottom rule as a 1px inset in `--o-border` — a rule, not elevation.
+Flat by default, lifted only where something floats. Cards and wells carry no shadow: depth inside the page is tonal (`bg` → `panel` → `well`) plus a 1px `line` border.
 
-Motion is one token, `--o-motion` (200ms ease), shipped on a single transition: a run card's border brightens to `--o-faint` on hover, keeping its stage rule. Nothing lifts on hover.
+**Shadow Vocabulary** (Tailwind's offsets, drawn in the `shadow` role, `#0000001a` in both themes):
+- **Top bar** (`shadow-md`: `0 4px 6px -1px var(--shadow), 0 2px 4px -2px var(--shadow)`): the sticky floating bar.
+- **Popovers and finder** (`shadow-lg`: `0 10px 15px -3px var(--shadow), 0 4px 6px -4px var(--shadow)`): the help popovers and the ⌘K dialog, whose backdrop dims the page with `bg` at 60%.
 
-### Shadow Vocabulary
-- **Resting** (`--o-elev`: `0 3px 10px rgba(0, 0, 0, 0.45)` dark · `none` light): cards, stat cards, stage panels. A dashed stage panel drops it.
-- **Floating** (`--o-elev-float`: `0 8px 24px rgba(0, 0, 0, 0.45)` dark · `0 8px 24px rgba(18, 18, 23, 0.12)` light): the help popover only.
-
-### Named Rules
-**The Two-Shadow Rule.** Exactly two shadow tokens: resting (dark only) and floating (both themes). A surface at rest in light is flat; only something that floats above the page casts a shadow there. No bespoke shadows.
+**The Floating Few Rule.** Only the top bar, popovers and the finder cast shadows; a card never does, and a card's state is shown by its border, never by lift.
 
 ## Shapes
 
-Three radii, strictly assigned and theme-invariant: 8px (`--o-radius-card`) for cards, stat cards and the help popover; 6px (`--o-radius`) for stage panels, filled badges, breakage banners, the dashed warning box and the help button; 2px for chip-sized controls — chip buttons, the theme toggle. Borders are 1px `--o-border`, except the stage rule (3px) and the accent rules (2px nav rule, 2px pressed-stat bar). Native `<details>/<summary>` provides all expansion, marker suppressed. Charts are inline SVG rectangles — bars and 12px heat cells, square-cornered; the trend spark alone is a line, with round caps and joins.
+One radius, `--radius` 8px, with shadcn's derived scale: `lg` 8px on cards, the top bar, the finder and popovers; `md` 6.4px on wells, stat figures, chips, segmented tracks and their segments, and How's stage panels; `sm` 4.8px on badges and the breakage tier tag. Heatmap cells are 12px squares at a 2px corner on a 14px pitch.
 
-### Named Rules
-**The Two-Chassis Rule.** A data section is a card (8px); a stage-identity surface is a stage panel (6px, 3px stage rule). Never swap them; a run card borrows only the stage rule.
-**The Dashed-Absence Rule.** A dashed border means present but empty, hidden, or invalid — a declared stage with nothing observed, a revealed hidden project chip, the invalid-declaration warning. Solid borders carry everything that has data.
+Borders are 1px `line` everywhere. State changes the border's colour or dash, never its weight: `accent` when pressed, `ink3` on hover, dashed `caution` for a flagged exception, dashed `line` for a stage with nothing observed or a gone project's chip. The one heavier rule is the 3px stage-hue left rule on How.
 
 ## Components
 
-### Shell
-- **Top bar:** 56px, `--o-panel`, brand in 15px/600 sans left, theme toggle right.
-- **Nav row:** 56px, links `/what` `/where` `/how` inside `<header>`, each a 16px glyph (list · chart-pie · route) and the view name, padding 0 0.75rem, gap 0.5rem; idle `--o-dim` with a transparent 2px bottom rule, current `--o-text` on a 2px `--o-accent` rule.
-- **Page header:** pretitle (10px/600 uppercase 0.04em `--o-dim`) carrying the coverage datum — "synced through … · N sessions" — then the 20px/600 view title, then a 12px `--o-dim` description; actions slot right, in chip buttons.
+### Top Bar
+*The floating command strip.* `bar` ground, `rounded-lg`, 8px × 16px padding, `shadow-md`, sticky 8px from the top, 14px text in `bar-ink`. Left to right: the brand (title weight), the view tabs, the window preset (What and Where only), then at the right the ⌘K finder trigger and the theme pin. How shows only the brand, tabs, finder and theme pin.
 
-### Cards
-- **Chassis:** `--o-panel`, 1px `--o-border`, 8px radius, `--o-elev`, 16px vertical margin.
-- **Header:** min 65px, padding 0.75rem 20px, ruled below in `--o-border`; a 16px/500 title led by its glyph, an 11px `--o-dim` subtitle beneath (hint, or any coverage-gap sentence), and card-actions pushed right (chip rows, the help `?`).
-- **Body:** 20px padding. A **headerless card** (How's runs) is body only.
+### Segmented Controls (view tabs, window preset)
+A `seg` track with 2px inset padding, `rounded-md`. Segments rest in `bar-ink2`, hover to `bar-ink`, and the current or pressed segment fills `accent` with `on-accent` text (`aria-current="page"` for tabs, `aria-pressed` for presets). Tabs carry a 16px Lucide icon and are links, since reload is the refresh. Preset labels are mono 12px (`7 14 28 90 all`) with a trailing unpressed `clear`.
 
-### Card-Tables
-- **Grammar:** a visual grammar over the view's own rows, not an element — What's ledger and Where's league keep their `<details>` rows. Full-bleed to the card edge; a header row and group rows in 11px/500 uppercase 0.04em `--o-dim` on `--o-bg`; rows padded 0.75rem 20px, ruled in `--o-border`, the last row unruled. Where's `<table>`s follow the same geometry, their `<th>` heads in the same 11px/500 caps type — one header type across card-tables (ADR-0029 amendment) — and right-aligned 12px mono tabular numerals; errors `--o-problem-text`, unknowns `--o-dim` em-dashes. An open league row recesses to `--o-bg`.
+### Theme Pin and Finder Trigger
+`seg`-filled buttons in the bar, `bar-ink2` resting, `bar-ink` on hover. The pin cycles system → light → dark with a Monitor, Sun or Moon icon and the label `theme: <state>`; the finder trigger shows a search icon and a `⌘K` key cap.
 
-### Stat Cards
-- **Style:** the card chassis at 20px padding, in a four-up grid. Top line: the 11px/500 uppercase label left, the delta right (11px mono). Then the 24px/600 mono value, an 11px `--o-dim` line (awaiting analysis · unrecoverable, `+n unknown`, share of tokens — or a blank), and a 32px trend spark 12px below.
-- **Delta:** a rounded percent against the equal-length prior window, `—` when there is no whole prior window, no arrow at 0%. `--o-dim` with an arrow glyph on every card except the cost cards (tokens, errors), where up is `--o-problem-text` and down `--o-ok-text`. Never caution.
-- **Radio (What):** the four cards (sessions · actions · decisions · ADRs) are `<button aria-pressed>`; the pressed one keys the heatmap and wears a 2px `--o-accent` bar along its top edge. Nothing else changes.
+### Finder (⌘K)
+A native modal `<dialog>`: `panel`, 1px `line`, `rounded-lg`, `shadow-lg`, 28rem wide, 6rem from the top, backdrop `bg` at 60%. A borderless mono combobox over a listbox of mono options; the highlighted option takes `accent-tint` with `accent` text. Esc, focus trap and focus return come from the platform.
 
-### Trend Spark
-- **Grammar:** a 2px `--o-spark` line over a `--o-spark` area at `--o-wash-spark`, over the selected days in date order, own peak. One segment per contiguous run of days; a lone day is a 4px dot. Days before the first synced day are gaps on every card, and on the three analysis cards so is a day whose sessions are all pending (ADR-0030 §7); elsewhere zero is zero.
+### Filter Strip
+A card holding the project chips and a caption line. **Chips** are mono 12px, `well` with a 1px `line` border, `rounded-md`, 2px × 8px; hover lifts the border to `ink3`; pressed takes `accent-tint` fill, `accent` border and text. A hidden project's chip is dashed with an eye-off icon. "show hidden" is an `accent` text button underlined on hover.
 
-### Badges
-- **Style:** filled, 6px radius, padding 0 0.4rem, 500 11px/1.6 sans, no wrap; `-on` text on the role's `-fill`. Status badges carry their word before the row text: `pending` caution, `lost` and `refused` problem, `empty` and `trivial` ok. Record badges — project, continuation, subagents, `N ADR`, types and categories on Where — and How's `now` take the ok fill (ADR-0029 amendment: moved off neutral, whose fill read too dark behind its text). Breakage tiers: `problem` on the problem fill, `informational` on the ok fill. A project badge ellipsises inside its 12rem column.
+### Cards (floating panels)
+*The chassis that holds data.* `panel`, 1px `line`, `rounded-lg`, flat. Head: title with icon, an `ink2` caption sub-line, actions and a help button (`ink2`, hover `ink`) opening a `shadow-lg` popover at the right. Body: an inset well or an edge-to-edge table.
 
-### Chip Buttons (project chips, window presets, clear, category chips)
-- **Style:** 11px mono `--o-dim` on `--o-panel`, 1px `--o-border`, 2px radius, padding 0.2rem 0.55rem.
-- **On state:** text and border to `--o-accent`; background unchanged. A category chip carries ` · N err` in `--o-problem-text` on or off. A revealed hidden project chip is dashed.
-- **Theme toggle:** the same treatment in the top bar, reading `theme: system|light|dark`; cycles system → light → dark, pinned in `localStorage` and applied as `data-theme` before first paint.
+### Inset Well
+The recessed `well` surface (`rounded-md`, 8px padding) inside a card that holds the heatmap, the token chart or a table head. Part of the card, not a chassis.
 
-### Help Popover
-- **Trigger:** a bare `?` button — the 16px help-circle glyph in `--o-dim`, `--o-text` on hover and focus, 2px `--o-accent` focus outline, 6px radius — in the card's actions.
-- **Popover:** the platform `popover` (open, Esc and click-outside are native); `--o-panel`, 1px `--o-border`, 8px radius, `--o-elev-float`, padding 12px 16px, 12px/1.5 text, max-width min(26rem, 100vw − 32px). Anchored below its trigger (bottom span-left, flipping) where the browser supports anchoring, viewport-centred where not. It carries explanation only; coverage statements stay visible.
+### Display Numeral and Key Figures
+The display numeral is a `well` block with a 1px `line` border: an uppercase mono label row with its delta at the right, the 3rem figure, an `ink2` caption, then a 32px trend spark at the foot. Key figures repeat it compactly (label, figure, optional dimension) with a 24px trend spark to the right. On What the four are buttons forming the radio group that keys the heatmap: hover `ink3` border, pressed `accent` border. On Where they are static.
 
-### Stage Panels (How)
-- **Style:** `--o-panel`, 1px `--o-border`, 6px radius, `--o-elev`, padding 0.9rem 1.1rem, a 3px left rule in the stage hue. Status and each stated-process stage are stage panels (a stage at 0.5rem 0.7rem, name 13px, detail 11px mono `--o-dim`). A stage with nothing observed is dashed and shadowless, its name `--o-dim`.
-- **Run cards:** headerless cards with the same 3px stage rule, newest first; the current run wears the `now` badge. Off-script is a titled card (route-slash glyph) with its list collapsed behind `show list`.
-- **Warning:** the invalid-declaration box is 1px dashed `--o-caution`, 6px radius, its alert-triangle glyph and heading in `--o-caution-text`.
+### Badge
+Mono 12px, line-height 20px, `rounded-sm`, 0 × 6px, never wrapping. Exactly four kinds: **chip** (record: `ink2` on `well`, 1px `line`), **caution** (`pending`, the flag word), **problem** (`lost`, `refused`, the problem breakage tier), **now** (`accent` on `accent-tint`). Each status badge carries its word.
+
+### Sparks and Delta
+The **trend spark** is an `s1` line (1.5px) over a 15% `s1` fill, its own peak, gaps fed as null so the line breaks; a lone day is a 2px dot. The **bar spark** is per-day `s1` bars on the shared 30-day axis, 120px × 14px, with a 6px `problem` errors spark beneath when there are errors, a 1px minimum bar for any non-zero day, and the pre-coverage region overlaid with `--hatch-fill` at 60%. The **delta** is a rounded percent with an up or down arrow (none at 0%) in `ink2`; only a rising cost (Where's token and error figures) turns `problem`.
+
+### Heatmap (What header visual)
+Week columns, Monday at top, newest at right. Cells fill `line` at zero and `s1` at 25/50/75/100% of the window's own peak; days not yet observed and the days before capture are hatched. A selected day takes a 1.5px `accent` stroke (an empty selected day fills `accent-tint`); focus shows a 2px `ink` stroke. The **now marker** is a 1.5px `accent` rule after the last column with a mono `now` tag on `accent-tint`.
+
+### Token Chart (Where header visual)
+Stacked daily bars in `s1`–`s4`, drawn without animation inside a horizontally scrolling well; a selected day takes an `accent-tint` column with a 2px `accent` underline. The now marker is a 2px `accent` left rule with the same `now` tag.
+
+### Flagged-Exception Form and Insight Strip
+A flagged card swaps its 1px `line` border for a dashed `caution` border and gains, at its foot, an **insight strip**: a dashed `caution` top rule, a caution badge with the word, and a computed body sentence in `ink`. The **onset marker** is a dashed (2 2) `caution` rule on the header visual with a mono `onset` label. With no flag there is no form and no space held.
+
+### Ledger (What)
+A card with a `well` column head (mono uppercase `ink3`), day rows as `well` mono `ink2` bands with a `line` top rule, and session rows divided by `line`. The project sits in a record badge; pending entries show a hatched bar rather than an empty count; a refused session expands to its raw text in mono.
+
+### Tables and League (Where)
+12px text, `well` head row in mono uppercase `ink3`, `line` row dividers, numeric columns right-aligned in tabular mono, a missing value an em dash, errors in `problem` and a zero error in `ink3`. League rows are disclosure rows that hover to `well` and open to a `well` detail block.
+
+### Stage Panels and Runs (How)
+*The chassis that marks stage identity.* Stage panels are `panel` blocks, 1px `line`, `rounded-md`, with a 3px stage-hue left rule; a stage with nothing observed goes dashed and shows a hatched swatch with "nothing observed". The Status panel takes the current run's hue (dashed `stage-off` with none). Run cards are `rounded-lg` cards with the same left rule, a 13rem identity column and a body; the newest run wears the `now` badge.
 
 ### Breakage Banner
-- **Style:** one per open breakage row, at the top of every page body: 12px on `--o-panel`, 6px radius, padding 0.55rem 0.9rem, a 1px border in the tier's bright weight and text in its `-text` weight, led by the tier badge. Problem red pairs with informational blue.
-
-### Error Groups (Where league detail)
-- **Style:** inside an open league row's `--o-bg` detail, one nested `<details>` per exact error line — 12px mono `--o-text` summary with the count `N ×` in 600 `--o-problem-text`; each occurrence an 11px mono `--o-dim` line (session link · day) over a wrapping 11px/1.5 `pre`. Uncaptured errors close the list as a stated count, never dropped.
-
-### Icons
-- **Set:** 19 glyphs derived from Tabler Icons 3.48.0 (MIT, credited in `LICENSES/tabler-icons.txt`), paths in `cli/assets/icons.js`. Markup carries `data-icon="<name>"` placeholders; the script fills each with a 16px inline SVG, stroke 2, `currentColor`, round caps and joins. One glyph per nav item, card title, help trigger and delta arrow, plus How's clock (Status) and alert-triangle (warning). No webfont, nothing vendored.
-
-### Bar Sparks (signature component)
-- **Grammar:** per-day bars on table rows over the shared 30-calendar-day axis ending at the last synced day: 3px bars, 1px gaps, 14px tall, own peak, minimum bar 1px. A missing day is a gap, never a zero-height bar. An error series, when present, is a 6px `--o-problem` band 2px beneath, on its own peak. OTEL-fed sparks shade the pre-coverage region in `--o-gapline` at `--o-wash-precov`.
-
-### Header Visuals
-- **Token chart (Where):** the bar grammar scaled up — 14px bars, 3px gaps, 96px tall, stacked ink-1…ink-4; 9px mono `--o-dim` axis labels every 7th day; a selected column washes in `--o-compare` at `--o-wash-sel` with the compare rule beneath at `--o-wash-rule`.
-- **Session heatmap (What):** one 12px cell per local day, 2px gaps, seven rows Monday-first (Mon and Fri labelled), one column per week, month labels on top in 9px mono `--o-dim`. Level is `ceil(value / peak × 4)` keyed by the pressed stat card: empty on `--o-border`, then ink-4 → ink-1; in-window cells flip to compare at four opacities.
-- **Selection:** a day is a focusable column in either visual (focus is an `--o-accent` stroke); click toggles, shift-click ranges, a preset or clear empties the shared day set.
+A card-styled line under the synced line: a mono tier tag (`problem` on `problem-tint`, or the neutral chip for informational), the bold heading, the text and the acknowledge command in mono.
 
 ## Do's and Don'ts
 
 ### Do:
-- **Do** render every colour via a `var(--o-*)` token; tokens.css is inlined into every page and is the only place a colour value lives.
-- **Do** land any new token in all four blocks of tokens.css — dark `:root`, the light media block, and both pin blocks — and keep the two light blocks identical.
-- **Do** put a data section in a card (8px, ruled 65px header, 20px body) and stage identity in a stage panel (6px, 3px stage rule).
-- **Do** use the `-text` weight for semantic text, the `-fill`/`-on` pair for a filled badge, and the bright weight for marks only.
-- **Do** keep any sentence that states a coverage gap or capture start visible under its card title; only explanation goes behind the help `?`.
-- **Do** draw absence as absence: missing day = gap, unknown value = `--o-dim` em-dash, unpaired = "+n?", pre-coverage = shaded, trend spark broken across unsynced or unselected days.
-- **Do** keep bar sparks on the shared 30-calendar-day axis with their own peak, and figures in monospace with tabular-nums.
-- **Do** draw every glyph from `icons.js` as 16px inline SVG in `currentColor`.
+- **Do** take every colour, radius and spacing value from `design/tokens.css` through its Tailwind names; change a value there, never in a view.
+- **Do** keep at most one display numeral per view, none on How (JetBrains Mono 600, 3rem) and put every other figure in the key-figures column.
+- **Do** put charts and tables in an inset well (`well`, 6.4px radius) inside a flat card (`panel`, 1px `line`, 8px radius).
+- **Do** feed gaps as null so a spark breaks rather than dropping to zero, and hatch with `--hatch-fill` for anything not observed.
+- **Do** give every status badge its word: `pending` in caution, `lost`/`refused` in problem, `now` in accent; records take the neutral chip.
+- **Do** limit motion to the header visual's opacity fade (300ms, `motion-safe`), with every other chart drawn at its value from the first frame; under `prefers-reduced-motion` nothing animates, by the one global rule (a deliberate deviation recorded in PRODUCT.md and the critique ignore file).
 
 ### Don't:
-- **Don't** branch on theme in view code or assets; views are theme-blind.
-- **Don't** introduce green; the ok pole is periwinkle blue and red pairs with blue, in both themes.
-- **Don't** put the accent on body text or large surfaces — it marks interaction and current state only.
-- **Don't** let selection amber carry text, or caution appear as an unlabelled swatch or a delta hue.
-- **Don't** use accent, compare, or semantic hues for chart volume ink; the error series in `--o-problem` is the sole semantic chart mark.
-- **Don't** set text in `--o-axis`, `--o-faint`, or a stage hue.
-- **Don't** give a surface at rest a shadow in light, or invent a shadow beyond `--o-elev` and `--o-elev-float`.
-- **Don't** fetch fonts, load imagery, vendor Tabler, or add dependencies; the surface is system faces, inline SVG and one inline stylesheet.
+- **Don't** use cobalt to mark a record, carry body text or fill a large surface.
+- **Don't** show caution or `stage-release` as a bare swatch, and never put caution on a delta.
+- **Don't** introduce a green or an ok role, or pair problem with good-news colour.
+- **Don't** draw chart data with status or stage tokens; data ink is `s1`–`s4`, errors `problem`.
+- **Don't** use a stage hue as text, chart data or a status; it is a 3px rule or dot on How only.
+- **Don't** use hatching to mean zero or low.
+- **Don't** put a shadow on a card; only the top bar (`shadow-md`), popovers and the finder (`shadow-lg`) float.
+- **Don't** write a hex, pixel spacing or radius literal into a component.

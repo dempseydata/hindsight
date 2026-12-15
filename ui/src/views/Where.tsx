@@ -25,7 +25,7 @@ export function Where() {
     <>
       {/* coverage honesty: one global line, visible (ADR-0030 §4) */}
       <p id="wcov" className="text-xs text-ink2">
-        {`tokens for ${cov.usage_sessions} of ${cov.sessions} synced sessions — ${tcount("otel")} from OTEL api_request, ${tcount("raw") + tcount("compacted") + tcount("v1")} from transcript usage (${["raw", "compacted", "v1"].filter(tcount).map(k => `${k} ${tcount(k)}`).join(", ") || "none"}; output tokens undercounted, ADR-0033; ${cov.span[0]} → ${cov.span[1]}; pruned transcripts read unknown, never zero) · OTEL capture from ${cov.otel || "—"} · hooks from ${cov.hook || "—"} · ${cov.excluded} of hindsight's own analysis sessions excluded from everything here`}
+        {`tokens for ${cov.usage_sessions} of ${cov.sessions} synced sessions — ${tcount("otel")} from OTEL api_request, ${tcount("raw") + tcount("compacted") + tcount("v1")} from transcript usage (${["raw", "compacted", "v1"].filter(tcount).map(k => `${k} ${tcount(k)}`).join(", ") || "none"}; output tokens undercounted, ADR-0033; ${cov.span[0] || "—"} → ${cov.span[1] || "—"}; pruned transcripts read unknown, never zero) · OTEL capture from ${cov.otel || "—"} · hooks from ${cov.hook || "—"} · ${cov.excluded} of hindsight's own analysis sessions excluded from everything here`}
       </p>
       <Header />
       <League />
@@ -75,7 +75,7 @@ function Panel({ id, icon: Icon, title, sub, help, actions, children }: {
         <div className="ml-auto flex shrink-0 items-center gap-2">
           {actions}
           {help && <>
-            <button type="button" popoverTarget={`${id}-help`} aria-label="help" className="rounded-md text-ink2 hover:text-ink">
+            <button type="button" popoverTarget={`${id}-help`} aria-label={`help: ${title}`} className="rounded-md text-ink2 hover:text-ink">
               <CircleHelp className="size-4" aria-hidden />
             </button>
             <div id={`${id}-help`} popover="auto" className="m-auto max-w-md rounded-lg border border-line bg-panel p-4 text-sm text-ink shadow-lg">{help}</div>
@@ -209,7 +209,12 @@ function TokenChart() {
 const th = "px-3 py-1.5 text-left font-mono text-xs font-normal uppercase text-ink3"
 const td = "border-t border-line px-3 py-1.5 align-middle"
 const num = "text-right font-mono tabular-nums whitespace-nowrap"
-function Table({ head, children }: { head: [string, boolean?][]; children: ReactNode }) {
+// no rows: the same empty note as the league and MCP panels, not a bare header,
+// unless the caller says what an empty table means (null: nothing to say)
+function Table({ head, children, empty = <p className="px-4 py-2 text-xs text-ink2">none in filter</p> }: {
+  head: [string, boolean?][]; children: ReactNode[]; empty?: ReactNode
+}) {
+  if (!children.length) return empty
   return (
     <table className="w-full border-collapse text-xs text-ink">
       <thead className="bg-well"><tr>{head.map(([h, n]) => <th key={h} className={cn(th, n && "text-right")}>{h}</th>)}</tr></thead>
@@ -234,7 +239,7 @@ function League() {
     <div role="group" aria-label="categories" className="flex flex-wrap gap-1">
       {WHERE.cats.map(({ t }) => (
         <button key={t} type="button" aria-pressed={on.has(t)} onClick={() => flip(t)} data-t={t}
-          className="rounded-md border border-line bg-well px-1.5 font-mono text-xs leading-5 text-ink2 hover:bg-muted aria-pressed:border-accent aria-pressed:bg-accent-tint aria-pressed:text-accent">
+          className="rounded-md border border-line bg-well px-1.5 font-mono text-xs leading-5 text-ink2 hover:border-ink3 aria-pressed:border-accent aria-pressed:bg-accent-tint aria-pressed:text-accent">
           {t}{l.catErr[t] ? <span className="text-problem">{` · ${l.catErr[t]} err`}</span> : null}
         </button>
       ))}
@@ -338,7 +343,8 @@ function Mcp() {
 function Cli() {
   const { main, lump } = cli()
   return <>
-    <Table head={[["program"], ["calls/day"], ["calls", true], ["err", true], ["p50", true], ["p95", true], ["projects", true]]}>
+    <Table head={[["program"], ["calls/day"], ["calls", true], ["err", true], ["p50", true], ["p95", true], ["projects", true]]}
+      empty={lump.length ? null : undefined}>
       {main.map(o => (
         <tr key={o.c}>
           <td className={td}>{o.c}</td>
@@ -386,9 +392,9 @@ function Sunk() {
 
 // the coverage-window rule for an empty table: a window before capture is a
 // stated gap, never a zero
-function NoRows({ what }: { what: string }) {
+function NoRows({ what, src = "OTEL", from = WHERE.cov.otel }: { what: string; src?: string; from?: string | null }) {
   const end = winEnd()
-  return <p className="px-4 py-2 text-xs text-ink2">{`no ${what} in window · OTEL capture from ${WHERE.cov.otel || "—"}${WHERE.cov.otel && end && end < WHERE.cov.otel ? " — this window predates it: a gap, not a zero" : ""}`}</p>
+  return <p className="px-4 py-2 text-xs text-ink2">{`no ${what} in window · ${src} capture from ${from || "—"}${from && end && end < from ? " — this window predates it: a gap, not a zero" : ""}`}</p>
 }
 const Sessions = ({ ids }: { ids: Set<string> }) => <td className={cn(td, num, "text-ink3")} title={[...ids].join(", ")}>{ids.size}</td>
 const group = "border-t border-line bg-well px-4 py-1 font-mono text-xs uppercase text-ink2"
@@ -424,7 +430,8 @@ function Reliability() {
 
 function Hooks() {
   return (
-    <Table head={[["hook event"], ["firings/day"], ["firings", true], ["wall p50", true], ["wall p95", true]]}>
+    <Table head={[["hook event"], ["firings/day"], ["firings", true], ["wall p50", true], ["wall p95", true]]}
+      empty={<NoRows what="hook firings" src="hook" from={WHERE.cov.hook} />}>
       {hooks().map(o => (
         <tr key={o.ev}>
           <td className={td}>{o.ev}</td>

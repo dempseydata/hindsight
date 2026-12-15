@@ -41,6 +41,7 @@
   --problem: #f0628f;
   --problem-tint: #3a1221;
   --hatch: #6b7a8f;
+  --shadow: #0000001a;
   --stage-1: #bcd4f1;
   --stage-2: #9abfea;
   --stage-3: #78aae2;
@@ -56,6 +57,10 @@
   --font: "Schibsted Grotesk Variable", system-ui, sans-serif;
   --mono: "JetBrains Mono Variable", ui-monospace, monospace;
   --radius: 8px;
+  /* Tailwind's shadow offsets, in the per-theme --shadow colour (§9g) */
+  --lift-md: 0 4px 6px -1px var(--shadow), 0 2px 4px -2px var(--shadow);
+  --lift-lg: 0 10px 15px -3px var(--shadow), 0 4px 6px -4px var(--shadow);
+  --lift-xl: 0 20px 25px -5px var(--shadow), 0 8px 10px -6px var(--shadow);
   /* hatching: not observed, never zero or low (ADR-0046 §3) */
   --hatch-fill: repeating-linear-gradient(135deg, var(--hatch) 0 1.5px, transparent 1.5px 4px);
   --background: var(--bg);
@@ -118,6 +123,7 @@
     --problem: #a3123f;
     --problem-tint: #fbe9ef;
     --hatch: #8592a6;
+    --shadow: #0000001a;
     --stage-1: #1c3b5f;
     --stage-2: #244c7b;
     --stage-3: #2c5d96;
@@ -156,6 +162,7 @@
   --problem: #a3123f;
   --problem-tint: #fbe9ef;
   --hatch: #8592a6;
+  --shadow: #0000001a;
   --stage-1: #1c3b5f;
   --stage-2: #244c7b;
   --stage-3: #2c5d96;
@@ -195,6 +202,7 @@
   --problem: #f0628f;
   --problem-tint: #3a1221;
   --hatch: #6b7a8f;
+  --shadow: #0000001a;
   --stage-1: #bcd4f1;
   --stage-2: #9abfea;
   --stage-3: #78aae2;

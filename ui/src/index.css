@@ -73,6 +73,10 @@
   --color-chart-2: var(--chart-2);
   --color-chart-3: var(--chart-3);
   --color-chart-4: var(--chart-4);
+  /* Tailwind's shadow scale, drawn in the shadow role (tokens.css) */
+  --shadow-md: var(--lift-md);
+  --shadow-lg: var(--lift-lg);
+  --shadow-xl: var(--lift-xl);
   --font-sans: var(--font);
   --font-heading: var(--font);
   --font-mono: var(--mono);

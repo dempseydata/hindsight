@@ -270,6 +270,20 @@ LATENCY_PLANTS = [
     ("mcp", "docs", "search", "atlas", [("2026-04-11", 30, 30, 1200), ("2026-06-20", 30, 30, 2400)]),   # 90 days only: slower
 ]
 
+# Its MCP connection plants: (server, [(day, status, events)]), on atlas
+# sessions. Each server's current failures straddle the 7-day pair's halves
+# (08-20 | 08-27) so none flags at 7 days; at 28 every prior failure is
+# current, so ledger, vault and nm-flaky read new failures there.
+CONN_PLANTS = [
+    ("ledger", [("2026-08-20", "failed", 2), ("2026-08-27", "failed", 1)]),            # 0 → 3: new failures
+    ("vault", [("2026-08-12", "failed", 2), ("2026-08-20", "failed", 3),
+               ("2026-08-27", "failed", 2)]),                                            # 2 → 5: 2.5× failures
+    ("nm-flaky", [("2026-08-12", "failed", 1), ("2026-08-20", "failed", 1),
+                  ("2026-08-27", "failed", 1)]),                                         # 1 → 2: never
+    ("nm-closes", [("2026-08-12", "connected", 2), ("2026-08-20", "connected", 1),
+                   ("2026-08-27", "connected", 1), ("2026-08-27", "disconnected", 40)]),  # disconnects: never
+]
+
 
 def _plant_flags(conn, sessions):
     """The *flags* store's error plants, each call on one session of its
@@ -297,6 +311,11 @@ def _plant_flags(conn, sessions):
                      for x in range(n)]
     conn.executemany("INSERT INTO tool_events (session_id, tool_use_id, name, at, result_at,"
                      " consumer_type, consumer, is_error, error_text) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)", rows)
+    conn.executemany("INSERT INTO otel_events (event_name, session_id, timestamp, attributes)"
+                     " VALUES ('mcp_server_connection', ?, ?, ?)", [
+                         (sid_of["atlas", day], f"{day}T16:00:00Z", json.dumps(
+                             {"server_name": srv, "status": st, "duration_ms": 40}))
+                         for srv, days in CONN_PLANTS for day, st, n in days for _ in range(n)])
 
 
 def build_fixture_store(root, backlog=True, breakage=False, flags=False):
@@ -311,7 +330,9 @@ def build_fixture_store(root, backlog=True, breakage=False, flags=False):
     LATENCY_PLANTS (docs/lookup slower and make faster at 14 days; bench and
     docs/search slower at 90 only; nm-samples and nm-unpaired never), and
     doubles opus-5's api_request durations from 08-18 (slower at 14 days;
-    no baseline at 90, its prior window starting before OTEL coverage)."""
+    no baseline at 90, its prior window starting before OTEL coverage), then
+    CONN_PLANTS (ledger new failures and vault 2.5× failures at 14 days, both
+    with nm-flaky new failures at 28; nm-closes never; no baseline at 90)."""
     import random
     root = Path(root)
     rnd = random.Random(167)

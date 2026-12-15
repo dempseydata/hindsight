@@ -8,6 +8,7 @@ Contracts: ADR-0049. #179's ADR takes number 0050.
 
 | Ticket | Status | Commit | Rounds | Suite | Notes |
 | --- | --- | --- | --- | --- | --- |
+| #182 | closed | (this commit) | 1 (nits) | 410 tests, 55 s; ui-test 95, 31 s | review clean; nit round: strip label "Reliability" (the panel title, as other entries use), test title, `modelPrior` → `otelPrior`; owed OTEL line now names model latency and MCP failures; floor 512 / 2214; *full* byte-identical |
 | #181 | closed | (this commit) | 1 | 410 tests, 48 s; ui-test 91, 30 s | round 1: *was N* moved beside the current p50 (story 29); zero prior p50 gives no flag; models() null-prototype maps; five nits; floor 512 / 2214; *full* byte-identical; *full* at 28 days flags opus-5 1.91× and sonnet-5 1.88× slower (not a gate) |
 | #180 | closed | (this commit) | 1 (nits) | 410 tests, 52 s; ui-test 82, 27 s | review clean; floor /where on *full* 512 / 2214 (gate 897 / 3223); *full* flags nothing at 7/14/28/90; nit round added the B26 dark-badge test and named the Calls type; screenshots in local-data/180-error-flags-{light,dark}.png |
 | #179 | closed | (this commit) | 0 (one nit, orchestrator) | 410 tests, 48 s; ui-test 67 | ADR-0050 amends ADR-0045 §7; ADR-0045 pointer in its Status field; priorWin() consequence struck and marked superseded; nit: ADR-0050 names the reversed "computed in the browser" alternative |
@@ -32,9 +33,13 @@ Contracts: ADR-0049. #179's ADR takes number 0050.
 - #181: MCP rows read `server/tool` in the strip; badge in the name cell, *was N* in the p50 cell — ADR? no
 - #181: latency plants are new consumers in the flags store (`docs/lookup`, `make`, `nm-samples`, `nm-unpaired`, `bench`, 90-day `docs/search`); opus-5 api durations doubled from 08-18 in the flags store only — ADR? no
 
+- #182: MCP failure plants on atlas sessions, current failures split across 08-20 and 08-27 so the 7-day view stays flat; at 28 days ledger, vault and nm-flaky read *new failures* on the flags store — ADR? no
+- #182: strip entries use the Panel title ("Reliability" for connections), not the inner h3 — ADR? no
+
 ## Blocked
 
 ## Nits
+- #182: `nm-closes` (the disconnect-only plant) also carries `connected` events; disconnects alone produce no row.
 - #181: with no OTEL capture at all, the no-baseline line still reads "prior window starts before OTEL coverage".
 - #181: a current p50 of 0 ms flags *faster*.
 - #181: an MCP server or tool name containing `/` or `|` could share a key with another.

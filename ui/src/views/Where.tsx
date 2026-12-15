@@ -23,13 +23,14 @@ export function Where() {
   const cov = WHERE.cov
   // the category chips scope the league, so the strip reads the same rows
   const [on, setOn] = useState(() => new Set(WHERE.cats.filter(c => c.on).map(c => c.t)))
-  const l = league(on), m = models(), x = mcp(), c = cli()
+  const l = league(on), m = models(), x = mcp(), c = cli(), cs = connections()
   // the flagged rows in panel order, as the strip names them, each with its row's own key
   const flagged: Flagged[] = [
     ...l.rows.map(o => ["Consumer league", o.c, o.flag, o.k] as const),
     ...m.map(o => ["Models", o.m, o.flag, o.m] as const),
     ...x.flatMap(s => s.tools.map(t => ["MCP servers", `${s.name}/${t.tool}`, t.flag, `${s.name}/${t.tool}`] as const)),
     ...c.main.map(o => ["CLI tools", o.c, o.flag, o.c] as const),
+    ...cs.map(o => ["Reliability", o.s, o.flag, o.s] as const),
   ]
   return (
     <>
@@ -60,7 +61,7 @@ export function Where() {
       <Panel id="reliability" icon={Activity} title="Reliability"
         sub={`OTEL-fed — capture began ${cov.otel || "—"}, the shaded spark region predates it. A session OTEL saw but sync never did counts with its project unknown, so a project chip hides it.`}
         help="retries and wall time lost, never spend — api_error carries no token counts. Retries are api_error events; exhausted is api_retries_exhausted, whose total_retry_duration_ms is the wall lost. MCP attempts are connected + failed per server (disconnected is a clean close, not an attempt); connect p50 over successful connections carrying a duration. Hover a sessions count for the ids. Hindsight's own analysis sessions are excluded.">
-        <Reliability />
+        <Reliability cs={cs} />
       </Panel>
       <Panel id="hooks" icon={Zap} title="Hook activity"
         sub={`Capture began ${cov.hook || "—"} — the shaded spark region predates it. Hooks are user-scope: project chips don't apply.`}
@@ -337,10 +338,11 @@ function LeagueRowView({ o }: { o: LeagueRow }) {
 
 // ---------- models, MCP, CLI ----------
 
-// a latency flag: its word beside the row's name, the prior p50 beside the current one
+// a flag: its word beside the row's name, its prior figure (Was) beside the current one
 const FlagMark = ({ f }: { f: Flag }) => <>{" "}<Badge role="caution" className="leading-4">{f.word}</Badge></>
-const P50 = ({ v, f }: { v: number | null; f: Flag | null }) => <td className={cn(td, num)}>{ms(v)}
-  {f && <>{" "}<span data-was className="whitespace-nowrap font-mono text-ink2">was {f.was}</span></>}</td>
+// a flag's prior figure, beside the current one in its cell
+const Was = ({ f }: { f: Flag | null }) => f && <>{" "}<span data-was className="whitespace-nowrap font-mono text-ink2">was {f.was}</span></>
+const P50 = ({ v, f }: { v: number | null; f: Flag | null }) => <td className={cn(td, num)}>{ms(v)}<Was f={f} /></td>
 
 function Models({ rows }: { rows: ReturnType<typeof models> }) {
   return (
@@ -432,8 +434,8 @@ function NoRows({ what, src = "OTEL", from = WHERE.cov.otel }: { what: string; s
 const Sessions = ({ ids }: { ids: Set<string> }) => <td className={cn(td, num, "text-ink3")} title={[...ids].join(", ")}>{ids.size}</td>
 const group = "border-t border-line bg-well px-4 py-1 font-mono text-xs uppercase text-ink2"
 
-function Reliability() {
-  const rs = retries(), cs = connections()
+function Reliability({ cs }: { cs: ReturnType<typeof connections> }) {
+  const rs = retries()
   return <>
     <h3 className={group}>API retries</h3>
     {rs.length ? (
@@ -450,10 +452,10 @@ function Reliability() {
     {cs.length ? (
       <Table head={[["server"], ["attempts/day · failures below"], ["attempts", true], ["failed", true], ["share", true], ["connect p50", true], ["failed in", true]]}>
         {cs.map(o => (
-          <tr key={o.s}>
-            <td className={td}>{o.s}</td>
+          <tr key={o.s} data-flag={o.flag?.word}>
+            <td className={td}>{o.s}{o.flag && <FlagMark f={o.flag} />}</td>
             <td className={td}><BarSpark axis={AXIS} perDay={o.perDay} err={o.f ? o.errDay : null} covFrom={WHERE.cov.otel} lab={["attempts", "failed"]} /></td>
-            <Num v={o.n} /><td className={cn(td, num)}><ErrCount e={o.f} /></td>
+            <Num v={o.n} /><td className={cn(td, num)}><ErrCount e={o.f} /><Was f={o.flag} /></td>
             <td className={cn(td, num)}>{o.f ? <span className="text-problem">{Math.round(o.f / o.n * 100)}%</span> : <span className="text-ink3">0%</span>}</td>
             <td className={cn(td, num)}>{ms(o.p50)}</td><Sessions ids={o.sids} />
           </tr>))}

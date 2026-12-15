@@ -50,6 +50,7 @@ const lat = (o: Acc) => { const d = merged(o.durs); return { p50: pct(d, 50), p9
 // not tuned at build (§8).
 export const ERR_RATIO = 2, ERR_STEP = 3, ERR_CALLS = 20
 export const LAT_SLOW = 1.5, LAT_FAST = 0.67, LAT_SAMPLES = 30
+export const FAIL_RATIO = 2, FAIL_STEP = 3
 
 // a flag: its word, the current figure and the prior one, ready to render
 export type Flag = { word: string; now: string; was: string }
@@ -77,6 +78,12 @@ export function latencyFlag(cur: number[], prior: number[]) {
   const word = r >= LAT_SLOW ? "slower" : r <= LAT_FAST ? "faster" : null
   return word ? { word, now: fmtMs(now), was: fmtMs(was) } satisfies Flag : null
 }
+// MCP failures: `failed` ≥ 2× prior and ≥ 3 more, no floor; from zero,
+// "new failures", never a ratio
+export function failureFlag(cur: number, prior: number) {
+  if (cur < prior + FAIL_STEP || cur < FAIL_RATIO * prior) return null
+  return { word: prior ? `${dec1(cur / prior)}× failures` : "new failures", now: String(cur), was: String(prior) } satisfies Flag
+}
 // the prior window's durations per key, filtered by project as the panel is
 type Durs = { d: string | null; p: string | null; durs: number[] }
 function priorDurs<R extends Durs>(rows: R[], pw: ((d: string) => boolean) | null, key: (r: R) => string | null) {
@@ -98,11 +105,11 @@ export function noBaseline() {
   const reason = S.days.size ? "day set selected" : !S.tFrom ? "all selected"
     : !priorWin(first) ? "prior window starts before the first synced day" : null
   if (reason) return [{ reason, signals: SIGNALS }]
-  // model latency is OTEL-fed; tool latency and errors come from transcripts
-  return modelPrior() ? [] : [{ reason: "prior window starts before OTEL coverage", signals: ["model latency"] }]
+  // model latency and MCP failures are OTEL-fed; tool latency and errors come from transcripts
+  return otelPrior() ? [] : [{ reason: "prior window starts before OTEL coverage", signals: ["model latency", "MCP failures"] }]
 }
 // the prior window for an OTEL-fed signal: none if it starts before OTEL capture
-const modelPrior = () => priorWin(DATA.range[0]) && priorWin(WHERE.cov.otel)
+const otelPrior = () => priorWin(DATA.range[0]) && priorWin(WHERE.cov.otel)
 
 // the spark system: one shared 30-calendar-day axis, own peak per spark
 // (empty db: no anchor day, no axis)
@@ -246,7 +253,7 @@ export function models() {
   }
   const l: Record<string, number[][]> = Object.create(null)
   for (const r of WHERE.lat) if (keep(r)) (l[r.m] ??= []).push(r.durs)
-  const flag = priorDurs(WHERE.lat, modelPrior(), r => r.m)
+  const flag = priorDurs(WHERE.lat, otelPrior(), r => r.m)
   return Object.entries(g).sort((a, b) => b[1].t[1] - a[1].t[1]).map(([m, o]) => {
     const durs = merged(l[m] || [])
     return { m, ...o, perDay: perDay[m] || {}, p50: pct(durs, 50), p95: pct(durs, 95), flag: flag(m, durs) }
@@ -335,8 +342,11 @@ export function retries() {
   return Object.entries(g).sort((a, b) => b[1].ms - a[1].ms || b[1].n - a[1].n).map(([m, o]) => ({ m, ...o }))
 }
 export function connections() {
-  const g: Record<string, { n: number; f: number; durs: number[]; perDay: Record<string, number>; errDay: Record<string, number>; sids: Set<string> }> = {}
+  const g: Record<string, { n: number; f: number; durs: number[]; perDay: Record<string, number>; errDay: Record<string, number>; sids: Set<string> }> = Object.create(null)
+  // the prior window's failures per server, filtered by project as the panel is (OTEL-fed)
+  const pw = otelPrior(), prior: Record<string, number> = Object.create(null)
   for (const r of WHERE.conn) {
+    if (pw && r.st === "failed" && r.d && pw(r.d) && inProj(r.p!)) prior[r.srv] = (prior[r.srv] || 0) + 1
     if (!keep(r) || r.st === "disconnected") continue   // a clean close, not an attempt
     const o = g[r.srv] ??= { n: 0, f: 0, durs: [], perDay: {}, errDay: {}, sids: new Set() }
     o.n++
@@ -346,6 +356,6 @@ export function connections() {
   }
   return Object.entries(g).sort((a, b) => b[1].f / b[1].n - a[1].f / a[1].n || b[1].n - a[1].n).map(([s, o]) => {
     o.durs.sort((a, b) => a - b)
-    return { s, ...o, p50: pct(o.durs, 50) }
+    return { s, ...o, p50: pct(o.durs, 50), flag: pw ? failureFlag(o.f, prior[s] || 0) : null }
   })
 }

@@ -148,12 +148,12 @@ test("model names toString, constructor and __proto__ are rows like any other", 
   } finally { w.initWhere(blob); }
 });
 
-test("B7: a prior window before OTEL coverage silences model latency alone; tool latency still flags", () => {
+test("B7: a prior window before OTEL coverage silences model latency and MCP failures; tool latency still flags", () => {
   f.applyPreset("7");
   const otel = blob.cov.otel;
   blob.cov.otel = "2026-08-20";   // OTEL began inside the prior window 08-18 – 08-24
   try {
-    assert.deepEqual(w.noBaseline(), [{ reason: "prior window starts before OTEL coverage", signals: ["model latency"] }]);
+    assert.deepEqual(w.noBaseline(), [{ reason: "prior window starts before OTEL coverage", signals: ["model latency", "MCP failures"] }]);
     const l = latFlags();
     assert.deepEqual(l.models, { "opus-5": null });
     assert.equal(l.mcp["srv/q"].word, "slower");
@@ -166,4 +166,55 @@ test("B7: under a general reason no latency flag either", () => {
   f.applyPreset("all");
   const l = latFlags();
   assert.deepEqual([...Object.values(l.models), ...Object.values(l.mcp), ...Object.values(l.cli)].filter(Boolean), []);
+});
+
+test("B6: MCP failures flag at 2× the prior and +3, with no floor; from zero, new failures at 3", () => {
+  assert.deepEqual(w.failureFlag(5, 2), { word: "2.5× failures", now: "5", was: "2" });
+  assert.equal(w.failureFlag(4, 2), null);                         // 2×, only +2
+  assert.equal(w.failureFlag(9, 5), null);                         // +4, 1.8×
+  assert.deepEqual(w.failureFlag(6, 3), { word: "2× failures", now: "6", was: "3" });
+  assert.deepEqual(w.failureFlag(3, 0), { word: "new failures", now: "3", was: "0" });
+  assert.equal(w.failureFlag(2, 0), null);
+  assert.equal(w.failureFlag(2, 1), null);                         // 1→2 never flags
+});
+
+// connection events at 7 days: prior 08-18 – 08-24, current 08-25 – 08-31
+const conn = (d, srv, st, n = 1, p = "atlas") => Array.from({ length: n }, (_, i) => ({ d, p, sid: `${srv}-${d}-${i}`, srv, st, ms: 10 }));
+const connBlob = { ...blob, conn: [
+  ...conn("2026-08-28", "fresh", "failed", 3), ...conn("2026-08-28", "fresh", "disconnected", 40),
+  ...conn("2026-08-20", "rise", "failed", 2), ...conn("2026-08-28", "rise", "failed", 5),
+  ...conn("2026-08-20", "near", "failed", 1), ...conn("2026-08-28", "near", "failed", 2),
+  ...conn("2026-08-28", "closes", "connected", 1), ...conn("2026-08-28", "closes", "disconnected", 40),
+  ...conn("2026-08-28", "__proto__", "failed", 3),
+  ...conn("2026-08-20", "elsewhere", "failed", 1, "ember"), ...conn("2026-08-28", "elsewhere", "failed", 3),
+] };
+const connFlags = () => Object.fromEntries(w.connections().map(o => [o.s, o.flag]));
+
+test("B6: connection rows carry their failure flag; disconnected never counts; the prior follows the project chips", () => {
+  w.initWhere(connBlob);
+  try {
+    f.applyPreset("7");
+    assert.deepEqual(connFlags(), {
+      fresh: { word: "new failures", now: "3", was: "0" },
+      rise: { word: "2.5× failures", now: "5", was: "2" },
+      near: null, closes: null, ["__proto__"]: { word: "new failures", now: "3", was: "0" },
+      elsewhere: null,   // 1→3: +2
+    });
+    f.toggleChip("atlas");   // atlas only: the prior's one failure was in ember
+    assert.deepEqual(connFlags().elsewhere, { word: "new failures", now: "3", was: "0" });
+  } finally { w.initWhere(blob); }
+});
+
+test("B7: a prior window before OTEL coverage silences model latency and MCP failures; under a general reason no failure flag", () => {
+  w.initWhere(connBlob);
+  const otel = blob.cov.otel;
+  try {
+    f.applyPreset("7");
+    blob.cov.otel = "2026-08-20";
+    assert.deepEqual(w.noBaseline(), [{ reason: "prior window starts before OTEL coverage", signals: ["model latency", "MCP failures"] }]);
+    assert.deepEqual(Object.values(connFlags()).filter(Boolean), []);
+    blob.cov.otel = otel;
+    f.applyPreset("all");
+    assert.deepEqual(Object.values(connFlags()).filter(Boolean), []);
+  } finally { blob.cov.otel = otel; w.initWhere(blob); }
 });

@@ -437,6 +437,12 @@ const PLANTS = ["deploy-check", "release-notes", "nm-ratio", "nm-zero", "nm-floo
 const LAT_PLANTS = ["mcp|docs", "cli|make", "cli|nm-samples", "cli|nm-unpaired", "cli|bench"];
 const LATENCY_14 = ["slowerModels · opus-5 · 9.6s · was 3.8s", "slowerMCP servers · docs/lookup · 2.4s · was 1.2s",
   "fasterCLI tools · make · 1.2s · was 3.0s"];
+// and its connection plants (CONN_PLANTS) at 14 days: vault 2 → 5 failed,
+// ledger 0 → 3; nm-flaky 1 → 2 and nm-closes' 40 disconnects never
+const CONN_14 = ["2.5× failuresReliability · vault · 5 · was 2", "new failuresReliability · ledger · 3 · was 0"];
+// the connection-health table's rows: [server, its flag word or null]
+const connFlags = page => panel(page, "reliability").locator("table").nth(1).locator("tbody tr")
+  .evaluateAll(trs => trs.map(tr => [tr.cells[0].firstChild.textContent, tr.dataset.flag ?? null]));
 // every table row of a panel: [name (server/tool under MCP), its flag word or null]
 const tableFlags = (page, id) => panel(page, id).locator("tbody tr").evaluateAll(trs => trs.map(tr => {
   const srv = tr.closest("details")?.dataset.k;
@@ -472,7 +478,7 @@ test("B12, B13, B14: error flags on their league rows in the caution form; near-
   assert.deepEqual(order.filter(x => ["header", "insight", "league"].includes(x)), ["header", "insight", "league"]);
   const entries = await strip(page).locator("> *").allTextContents();
   assert.deepEqual(entries, ["2× errorsConsumer league · deploy-check · 20% · was 10%",
-    "new errorsConsumer league · release-notes · 12% · was 0%", ...LATENCY_14]);
+    "new errorsConsumer league · release-notes · 12% · was 0%", ...LATENCY_14, ...CONN_14]);
   assert.deepEqual(errors, []);
   assert.deepEqual(requests.filter(u => !LOOPBACK.has(new URL(u).hostname)), []);
   await ctx.close();
@@ -514,6 +520,39 @@ test("B12, B13, B25: latency flags on model, MCP tool and CLI rows in the cautio
   await ctx.close();
 });
 
+test("B12, B13, B25: MCP failure flags on their server rows in the caution form, was N beside the failed count; near-misses plain", async () => {
+  const { ctx, page } = await open(`${flags.url}/where`);
+  const [caution, tint] = await Promise.all([role(page, "caution"), page.evaluate(() => {
+    const i = document.createElement("i"); i.style.background = "var(--caution-tint)"; document.body.append(i);
+    const c = getComputedStyle(i).backgroundColor; i.remove(); return c; })]);
+  const rows = Object.fromEntries(await connFlags(page));
+  assert.deepEqual(Object.entries(rows).filter(r => r[1]), [["vault", "2.5× failures"], ["ledger", "new failures"]]);
+  assert.equal(rows["nm-flaky"], null);
+  assert.equal(rows["nm-closes"], null);   // 40 disconnects are not failures
+  const table = panel(page, "reliability").locator("table").nth(1);
+  assert.equal(await table.locator("[data-was]").count(), 2);
+  for (const [srv, word, now, was] of [["vault", "2.5× failures", "5", "was 2"], ["ledger", "new failures", "3", "was 0"]]) {
+    const tr = table.locator(`tr[data-flag="${word}"]`);
+    assert.equal(await tr.locator("td").first().evaluate(td => td.firstChild.textContent), srv);
+    const badge = tr.getByText(word, { exact: true });
+    assert.deepEqual(await badge.evaluate(el => [getComputedStyle(el).color, getComputedStyle(el).backgroundColor]), [caution, tint], srv);
+    assert.equal(await tr.locator("[data-was]").textContent(), was, srv);
+    // story 29: the prior count sits beside the current failed count, in its cell; the badge by the name
+    assert.deepEqual(await tr.evaluate(t => {
+      const w = t.querySelector("[data-was]"), cell = w.closest("td");
+      return [t.cells[0].contains(w), cell.textContent.replace(w.textContent, "").trim()];
+    }), [false, now], srv);
+    // B25: no taller than the same row unflagged
+    const [h, bare] = await tr.evaluate(t => {
+      const h = t.getBoundingClientRect().height;
+      t.cells[0].firstElementChild.remove(); t.querySelector("[data-was]").remove();
+      return [h, t.getBoundingClientRect().height];
+    });
+    assert.equal(h, bare, srv);
+  }
+  await ctx.close();
+});
+
 test("B19: at 90 days model latency reads no baseline (before OTEL coverage) while tool latency is still judged", async () => {
   const { ctx, page } = await open(`${flags.url}/where`, { filter: FILTERS["90"] });
   assert.deepEqual((await tableFlags(page, "models")).filter(r => r[1]), []);
@@ -521,7 +560,8 @@ test("B19: at 90 days model latency reads no baseline (before OTEL coverage) whi
   assert.deepEqual((await tableFlags(page, "cli")).filter(r => r[1]), [["bench", "slower"]]);
   assert.deepEqual(await strip(page).locator("> *").allTextContents(), ["4× errorsConsumer league · nightly-sync · 20% · was 5%",
     "slowerMCP servers · docs/search · 2.4s · was 1.2s", "slowerCLI tools · bench · 2.4s · was 1.2s",
-    "no baselinemodel latency — prior window starts before OTEL coverage"]);
+    "no baselinemodel latency, MCP failures — prior window starts before OTEL coverage"]);
+  assert.deepEqual((await connFlags(page)).filter(r => r[1]), []);
   await ctx.close();
 });
 

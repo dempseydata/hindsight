@@ -49,6 +49,7 @@ const lat = (o: Acc) => { const d = merged(o.durs); return { p50: pct(d, 50), p9
 // The thresholds, ADR-0045 §3's, in this one place. Judged on raw values;
 // not tuned at build (§8).
 export const ERR_RATIO = 2, ERR_STEP = 3, ERR_CALLS = 20
+export const LAT_SLOW = 1.5, LAT_FAST = 0.67, LAT_SAMPLES = 30
 
 // a flag: its word, the current figure and the prior one, ready to render
 export type Flag = { word: string; now: string; was: string }
@@ -66,6 +67,27 @@ export function errorFlag(cur: Calls, prior: Calls) {
   return { word, now: rate(cur), was: rate(prior) } satisfies Flag
 }
 
+// latency: p50 ≥ 1.5× prior "slower", ≤ 0.67× "faster", ≥ 30 duration
+// samples in each window; p95 never drives it. Sorted durations: unpaired
+// calls carry none, so they are not samples
+export function latencyFlag(cur: number[], prior: number[]) {
+  if (cur.length < LAT_SAMPLES || prior.length < LAT_SAMPLES) return null
+  const now = pct(cur, 50)!, was = pct(prior, 50)!, r = now / was
+  if (!was) return null   // a zero prior has no ratio, as tokens from zero
+  const word = r >= LAT_SLOW ? "slower" : r <= LAT_FAST ? "faster" : null
+  return word ? { word, now: fmtMs(now), was: fmtMs(was) } satisfies Flag : null
+}
+// the prior window's durations per key, filtered by project as the panel is
+type Durs = { d: string | null; p: string | null; durs: number[] }
+function priorDurs<R extends Durs>(rows: R[], pw: ((d: string) => boolean) | null, key: (r: R) => string | null) {
+  const o: Record<string, number[][]> = Object.create(null)
+  if (pw) for (const r of rows) {
+    const k = key(r)
+    if (k != null && r.d && pw(r.d) && inProj(r.p!)) (o[k] ??= []).push(r.durs)
+  }
+  return (k: string, cur: number[]) => pw ? latencyFlag(cur, merged(o[k] || [])) : null
+}
+
 // Which signals have no baseline under the current selection, and why: one
 // entry per reason. Empty means every signal was compared (ADR-0045 §4).
 // No synced day (an empty store): nothing to compare, nothing to say.
@@ -75,8 +97,12 @@ export function noBaseline() {
   if (!first) return []
   const reason = S.days.size ? "day set selected" : !S.tFrom ? "all selected"
     : !priorWin(first) ? "prior window starts before the first synced day" : null
-  return reason ? [{ reason, signals: SIGNALS }] : []
+  if (reason) return [{ reason, signals: SIGNALS }]
+  // model latency is OTEL-fed; tool latency and errors come from transcripts
+  return modelPrior() ? [] : [{ reason: "prior window starts before OTEL coverage", signals: ["model latency"] }]
 }
+// the prior window for an OTEL-fed signal: none if it starts before OTEL capture
+const modelPrior = () => priorWin(DATA.range[0]) && priorWin(WHERE.cov.otel)
 
 // the spark system: one shared 30-calendar-day axis, own peak per spark
 // (empty db: no anchor day, no axis)
@@ -209,19 +235,21 @@ export function errorGroups(rows: Err[]) {
 }
 
 export function models() {
-  const g: Record<string, { n: number; t: number[] }> = {}, perDay: Record<string, Record<string, number>> = {}
+  const g: Record<string, { n: number; t: number[] }> = Object.create(null)
+  const perDay: Record<string, Record<string, number>> = Object.create(null)
   for (const r of WHERE.models) {
     if (!keep(r)) continue
     const o = g[r.m] ??= { n: 0, t: [0, 0, 0, 0] }
     o.n += r.n; r.t.forEach((n, k) => o.t[k] += n)
-    const pd = perDay[r.m] ??= {}
+    const pd = perDay[r.m] ??= Object.create(null)
     pd[r.d] = (pd[r.d] || 0) + r.n
   }
-  const l: Record<string, number[][]> = {}
+  const l: Record<string, number[][]> = Object.create(null)
   for (const r of WHERE.lat) if (keep(r)) (l[r.m] ??= []).push(r.durs)
+  const flag = priorDurs(WHERE.lat, modelPrior(), r => r.m)
   return Object.entries(g).sort((a, b) => b[1].t[1] - a[1].t[1]).map(([m, o]) => {
     const durs = merged(l[m] || [])
-    return { m, ...o, perDay: perDay[m] || {}, p50: pct(durs, 50), p95: pct(durs, 95) }
+    return { m, ...o, perDay: perDay[m] || {}, p50: pct(durs, 50), p95: pct(durs, 95), flag: flag(m, durs) }
   })
 }
 
@@ -234,9 +262,11 @@ export function mcp() {
     s.n += r.n; s.e += r.e
     bump(s.tools[r.mt || "?"] ??= acc(), r)
   }
+  const flag = priorDurs(WHERE.tools, priorWin(DATA.range[0]), r => r.ty === "mcp" ? r.c + "|" + (r.mt || "?") : null)
   return Object.entries(srv).sort((a, b) => b[1].n - a[1].n).map(([name, s]) => ({
     name, n: s.n, e: s.e,
-    tools: Object.entries(s.tools).sort((a, b) => b[1].n - a[1].n).map(([tool, t]) => ({ tool, ...t, ...lat(t) })),
+    tools: Object.entries(s.tools).sort((a, b) => b[1].n - a[1].n)
+      .map(([tool, t]) => ({ tool, ...t, ...lat(t), flag: flag(name + "|" + tool, merged(t.durs)) })),
   }))
 }
 
@@ -248,7 +278,8 @@ export function cli() {
     o.proj.add(r.p)
     bump(o, r)
   }
-  const all = Object.entries(g).sort((a, b) => b[1].n - a[1].n).map(([c, o]) => ({ c, ...o, ...lat(o) }))
+  const flag = priorDurs(WHERE.tools, priorWin(DATA.range[0]), r => r.ty === "cli" ? r.c : null)
+  const all = Object.entries(g).sort((a, b) => b[1].n - a[1].n).map(([c, o]) => ({ c, ...o, ...lat(o), flag: flag(c, merged(o.durs)) }))
   return { main: all.filter(o => allCalls["cli|" + o.c] >= 5), lump: all.filter(o => allCalls["cli|" + o.c] < 5) }
 }
 

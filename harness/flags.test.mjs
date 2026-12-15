@@ -30,9 +30,53 @@ test("B2: from zero reads new errors, never a ratio; the floor holds for it too"
   assert.equal(w.errorFlag(calls(25, 5), calls(19, 0)), null);
 });
 
+const ms = (n, v) => Array(n).fill(v);   // n samples of v ms
+
+test("B3: latency flags slower at exactly 1.5× the prior p50, faster at 0.67×, with 30 samples in each window", () => {
+  assert.deepEqual(w.latencyFlag(ms(30, 150), ms(30, 100)), { word: "slower", now: "150ms", was: "100ms" });
+  assert.equal(w.latencyFlag(ms(30, 149), ms(30, 100)), null);
+  assert.deepEqual(w.latencyFlag(ms(30, 67), ms(30, 100)), { word: "faster", now: "67ms", was: "100ms" });
+  assert.equal(w.latencyFlag(ms(30, 68), ms(30, 100)), null);
+  assert.equal(w.latencyFlag(ms(29, 150), ms(30, 100)), null);   // 29 current samples
+  assert.equal(w.latencyFlag(ms(30, 150), ms(29, 100)), null);   // 29 prior samples
+});
+
+test("B3: a zero prior p50 gives no flag, never an infinite ratio", () => {
+  assert.equal(w.latencyFlag(ms(30, 150), ms(30, 0)), null);
+});
+
+test("B3: p95 never drives a flag", () => {
+  // p50 100 ms in both; p95 200 → 600 ms
+  assert.equal(w.latencyFlag([...ms(20, 100), ...ms(10, 600)], [...ms(20, 100), ...ms(10, 200)]), null);
+});
+
+// A hand-made blob: consumer A's error rise is all in atlas; B is steady in
+// ember. At 7 days the prior window is 08-18 – 08-24, so the 08-17 row sits
+// outside it, and the cards' prior is the same. Latency at 7 days: model
+// opus-5 and MCP tool srv/q 100 → 200 ms, CLI fast 300 → 100 ms, CLI
+// unpaired 40 calls each window, only 25 paired in the prior and 30 in the
+// current (p50 300 ms; 100 ms if its 10 unpaired calls counted as zeros).
+const tool = (d, p, ty, c, n, e, durs = [], extra = {}) => ({ d, p, ty, c, n, e, nu: n - durs.length, durs, ...extra });
+const blob = {
+  tools: [tool("2026-08-17", "atlas", "cli", "a", 30, 30), tool("2026-08-20", "atlas", "cli", "a", 30, 3),
+    tool("2026-08-28", "atlas", "cli", "a", 30, 6),
+    tool("2026-08-20", "ember", "skill", "b", 30, 1), tool("2026-08-28", "ember", "skill", "b", 30, 1),
+    tool("2026-08-20", "atlas", "mcp", "srv", 30, 0, ms(30, 100), { mt: "q" }),
+    tool("2026-08-28", "atlas", "mcp", "srv", 30, 0, ms(30, 200), { mt: "q" }),
+    tool("2026-08-20", "atlas", "cli", "fast", 30, 0, ms(30, 300)), tool("2026-08-28", "atlas", "cli", "fast", 30, 0, ms(30, 100)),
+    tool("2026-08-20", "atlas", "cli", "unpaired", 40, 0, ms(25, 100)),
+    tool("2026-08-28", "atlas", "cli", "unpaired", 40, 0, [...ms(14, 100), ...ms(16, 300)])],
+  models: [{ d: "2026-08-28", p: "atlas", m: "opus-5", n: 30, t: [1, 1, 1, 1] }],
+  lat: [{ d: "2026-08-20", p: "atlas", m: "opus-5", durs: ms(30, 100) }, { d: "2026-08-28", p: "atlas", m: "opus-5", durs: ms(30, 200) }],
+  lens: [], sess: [], subd: [], cs: [], hooks: [], retries: [], conn: [], errs: [], sunk: [], med: {},
+  cov: { usage_sessions: 0, src: {}, sessions: 0, span: ["2026-03-01", "2026-08-31"], otel: "2026-04-01", hook: null, excluded: 0 },
+  cats: [{ t: "cli", on: true }, { t: "skill", on: true }, { t: "mcp", on: true }],
+};
 const shell = { days: [], range: ["2026-03-01", "2026-08-31"], chips: ["atlas", "ember"],
   hidden: [], tail: 0, sessions: 0, synced: "2026-08-31", breakage: [] };
 const SIGNALS = ["errors", "latency", "tokens", "MCP failures"];
+f.init(shell);
+w.initWhere(blob);
 beforeEach(() => { f.S.active.clear(); f.init(shell); });
 
 test("B7: the three general reasons each silence every signal; a full prior window gives none", () => {
@@ -51,23 +95,8 @@ test("B27: an empty store has nothing to compare, so no reason either", () => {
   assert.deepEqual(w.noBaseline(), []);
 });
 
-// A hand-made blob: consumer A's error rise is all in atlas; B is steady in
-// ember. At 7 days the prior window is 08-18 – 08-24, so the 08-17 row sits
-// outside it, and the cards' prior is the same.
-const tool = (d, p, ty, c, n, e) => ({ d, p, ty, c, n, e, nu: 0, durs: [] });
-const blob = {
-  tools: [tool("2026-08-17", "atlas", "cli", "a", 30, 30), tool("2026-08-20", "atlas", "cli", "a", 30, 3),
-    tool("2026-08-28", "atlas", "cli", "a", 30, 6),
-    tool("2026-08-20", "ember", "skill", "b", 30, 1), tool("2026-08-28", "ember", "skill", "b", 30, 1)],
-  lens: [], sess: [], subd: [], cs: [], models: [], lat: [], hooks: [], retries: [], conn: [], errs: [], sunk: [], med: {},
-  cov: { usage_sessions: 0, src: {}, sessions: 0, span: ["2026-03-01", "2026-08-31"], otel: "2026-04-01", hook: null, excluded: 0 },
-  cats: [{ t: "cli", on: true }, { t: "skill", on: true }],
-};
-let inited = false;
-const league = (on = ["cli", "skill"]) => {
-  if (!inited) { w.initWhere(blob); inited = true; }
-  return Object.fromEntries(w.league(new Set(on)).rows.map(o => [o.c, o.flag]));
-};
+const league = (on = ["cli", "skill"]) =>
+  Object.fromEntries(w.league(new Set(on)).rows.filter(o => ["a", "b"].includes(o.c)).map(o => [o.c, o.flag]));
 
 test("B8: cards and flags read the one prior window", () => {
   f.applyPreset("7");
@@ -90,4 +119,51 @@ test("B7: under a reason no league row is flagged", () => {
   f.toggleDay("2026-08-20", false);
   f.toggleDay("2026-08-28", false);
   assert.deepEqual(league(), { a: null, b: null });
+});
+
+const latFlags = () => ({
+  models: Object.fromEntries(w.models().map(o => [o.m, o.flag])),
+  mcp: Object.fromEntries(w.mcp().flatMap(s => s.tools.map(t => [`${s.name}/${t.tool}`, t.flag]))),
+  cli: Object.fromEntries(w.cli().main.map(o => [o.c, o.flag])),
+});
+
+test("B3, B4: models, MCP tools and CLI tools carry their latency flag; unpaired calls are not samples", () => {
+  f.applyPreset("7");
+  const slower = { word: "slower", now: "200ms", was: "100ms" };
+  assert.deepEqual(latFlags(), { models: { "opus-5": slower }, mcp: { "srv/q": slower },
+    cli: { a: null, fast: { word: "faster", now: "100ms", was: "300ms" }, unpaired: null } });
+  // B4: unpaired calls neither count as samples nor move the row's p50
+  assert.equal(w.cli().main.find(o => o.c === "unpaired").p50, 300);
+});
+
+test("model names toString, constructor and __proto__ are rows like any other", () => {
+  const names = ["toString", "constructor", "__proto__"];
+  w.initWhere({ ...blob, models: names.map(m => ({ d: "2026-08-28", p: "atlas", m, n: 1, t: [0, 0, 0, 0] })),
+    lat: names.map(m => ({ d: "2026-08-28", p: "atlas", m, durs: [100] })) });
+  try {
+    f.applyPreset("7");
+    assert.deepEqual(w.models().map(o => [o.m, o.n, o.p50]).sort(),
+      [["__proto__", 1, 100], ["constructor", 1, 100], ["toString", 1, 100]]);
+    assert.equal({}.n, undefined);   // nothing leaked onto the prototype
+  } finally { w.initWhere(blob); }
+});
+
+test("B7: a prior window before OTEL coverage silences model latency alone; tool latency still flags", () => {
+  f.applyPreset("7");
+  const otel = blob.cov.otel;
+  blob.cov.otel = "2026-08-20";   // OTEL began inside the prior window 08-18 – 08-24
+  try {
+    assert.deepEqual(w.noBaseline(), [{ reason: "prior window starts before OTEL coverage", signals: ["model latency"] }]);
+    const l = latFlags();
+    assert.deepEqual(l.models, { "opus-5": null });
+    assert.equal(l.mcp["srv/q"].word, "slower");
+    assert.equal(l.cli.fast.word, "faster");
+    assert.equal(league().a.word, "2× errors");   // errors come from transcripts too
+  } finally { blob.cov.otel = otel; }
+});
+
+test("B7: under a general reason no latency flag either", () => {
+  f.applyPreset("all");
+  const l = latFlags();
+  assert.deepEqual([...Object.values(l.models), ...Object.values(l.mcp), ...Object.values(l.cli)].filter(Boolean), []);
 });

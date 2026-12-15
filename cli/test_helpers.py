@@ -257,11 +257,37 @@ FLAG_PLANTS = [
     ("nm-floor", "atlas", [("2026-08-12", 19, 2), ("2026-08-27", 20, 5)]),        # 19 prior calls: never
     ("nightly-sync", "atlas", [("2026-04-11", 40, 2), ("2026-06-20", 40, 8)]),    # 90 days only: 4× errors
 ]
+# Its latency plants: (type, consumer, mcp tool, project, [(day, calls,
+# paired, ms)]), on the same days as the error plants, no errors. New
+# consumers, so no other row moves. Model opus-5's api_request durations are
+# doubled from 08-18 instead: slower at 14 days, both halves alike at 7.
+LATENCY_PLANTS = [
+    ("mcp", "docs", "lookup", "atlas", [("2026-08-12", 30, 30, 1200), ("2026-08-27", 30, 30, 2400)]),   # slower
+    ("cli", "make", None, "atlas", [("2026-08-12", 30, 30, 3000), ("2026-08-27", 30, 30, 1200)]),       # faster
+    ("cli", "nm-samples", None, "atlas", [("2026-08-12", 29, 29, 1200), ("2026-08-27", 30, 30, 1800)]),  # 1.5×, 29 samples: never
+    ("cli", "nm-unpaired", None, "atlas", [("2026-08-12", 40, 25, 1200), ("2026-08-27", 40, 40, 2400)]),  # 25 paired: never
+    ("cli", "bench", None, "atlas", [("2026-04-11", 30, 30, 1200), ("2026-06-20", 30, 30, 2400)]),      # 90 days only: slower
+    ("mcp", "docs", "search", "atlas", [("2026-04-11", 30, 30, 1200), ("2026-06-20", 30, 30, 2400)]),   # 90 days only: slower
+]
 
 
 def _plant_flags(conn, sessions):
     """The *flags* store's error plants, each call on one session of its
-    project and day, paired, an error carrying its text (ADR-0027)."""
+    project and day, paired, an error carrying its text (ADR-0027); then its
+    latency plants, an unpaired call with no result and no error flag."""
+    sid_of = {(p, d): s for s, p, d in reversed(sessions)}   # each (project, day)'s first session
+    lat = []
+    for ty, c, mt, p, days in LATENCY_PLANTS:
+        for day, n, paired, ms in days:
+            at = datetime.fromisoformat(f"{day}T16:00:00")
+            res = (at + timedelta(milliseconds=ms)).isoformat(timespec="milliseconds") + "Z"
+            lat += [(sid_of[p, day], f"tu-{c}-{day}-{x}", f"mcp__{c}__{mt}" if mt else "Bash", f"{day}T16:00:00Z",
+                     res if x < paired else None, ty, c, mt, 0 if x < paired else None) for x in range(n)]
+    conn.executemany("INSERT INTO tool_events (session_id, tool_use_id, name, at, result_at,"
+                     " consumer_type, consumer, mcp_tool, is_error) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)", lat)
+    conn.execute("UPDATE otel_events SET attributes = json_set(attributes, '$.duration_ms',"
+                 " json_extract(attributes, '$.duration_ms') * 2) WHERE event_name = 'api_request'"
+                 " AND json_extract(attributes, '$.model') = 'claude-opus-5' AND timestamp >= '2026-08-18'")
     rows = []
     for c, p, days in FLAG_PLANTS:
         for day, n, e in days:
@@ -279,8 +305,13 @@ def build_fixture_store(root, backlog=True, breakage=False, flags=False):
     sets how.USER_CLAUDE_MD to it. backlog=False analyses every session, so
     the analysis backlog is empty (W6). breakage=True adds one open breakage,
     so every old view renders its banner (S4); off by default, as the floor
-    is measured without a transient banner. flags=True adds FLAG_PLANTS, the
-    *flags* store; off, the store is byte-identical to before it existed."""
+    is measured without a transient banner. flags=True makes the *flags*
+    store; off, the store is byte-identical to before it existed. It adds
+    FLAG_PLANTS (error flags at 14 days; nightly-sync at 90 only), then
+    LATENCY_PLANTS (docs/lookup slower and make faster at 14 days; bench and
+    docs/search slower at 90 only; nm-samples and nm-unpaired never), and
+    doubles opus-5's api_request durations from 08-18 (slower at 14 days;
+    no baseline at 90, its prior window starting before OTEL coverage)."""
     import random
     root = Path(root)
     rnd = random.Random(167)
@@ -408,8 +439,6 @@ def build_fixture_store(root, backlog=True, breakage=False, flags=False):
     conn.executemany("INSERT INTO audit VALUES (?, ?, ?, ?, 'what-v1', 'fixture-model', ?)", audit)
     conn.execute("UPDATE sessions SET status = 'pending' WHERE id NOT IN"
                  " (SELECT session_id FROM audit) AND status = 'done'")
-    if flags:
-        _plant_flags(conn, sessions)
     if breakage:
         conn.execute("INSERT INTO breakage (at, tier, condition, old_version, new_version, key,"
                      " old_share, new_share, since) VALUES ('2026-08-30T07:00:00Z', 'problem', 1,"
@@ -432,6 +461,8 @@ def build_fixture_store(root, backlog=True, breakage=False, flags=False):
                  "total_duration_ms": 40 + i % 200})))
     conn.executemany("INSERT INTO otel_events (event_name, session_id, timestamp, attributes)"
                      " VALUES (?, ?, ?, ?)", otel)
+    if flags:
+        _plant_flags(conn, sessions)
     conn.executemany("INSERT INTO sunk_cost VALUES (?, ?, ?, ?, 'p', ?)", [
         (None, "claude-md", None, "~/.claude/CLAUDE.md", 900),
         (None, "skill", "toolkit", "grilling", 400), ("atlas", "skill", None, "tdd", 650),

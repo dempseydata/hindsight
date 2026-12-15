@@ -469,14 +469,19 @@ def where_data(conn):
                             "ms": _ms(a.get("total_retry_duration_ms")) if ex else None})
 
     # hook timing from OTel (ADR-0033 §7): total_duration_ms is the firing's
-    # wall clock over all matching hooks; v1's hindsight.hook rows stay unread
+    # wall clock over all matching hooks; v1's hindsight.hook rows stay unread.
+    # Grouped at (day, event) in SQL like tools (#176): ~100k firings, no
+    # per-row json.loads; each duration still goes through _ms. Stored order
+    # (rowid), as before: the panel's stable sort breaks count ties by it
     hooks = []
-    for ts, attrs in conn.execute("""
-            SELECT timestamp, attributes FROM otel_events
-            WHERE event_name = 'hook_execution_complete'""") if has_otel else []:
-        a = json.loads(attrs)
-        hooks.append({"d": local_day(ts), "ev": a.get("hook_event") or "?",
-                      "dur": _ms(a.get("total_duration_ms"))})
+    for d, ev, n, durs in conn.execute(f"""
+            SELECT {day_sql("timestamp")},
+                   COALESCE(NULLIF(json_extract(attributes, '$.hook_event'), ''), '?'),
+                   COUNT(*), GROUP_CONCAT(json_extract(attributes, '$.total_duration_ms'))
+            FROM otel_events WHERE event_name = 'hook_execution_complete'
+            GROUP BY 1, 2 ORDER BY MIN(rowid)""") if has_otel else []:
+        ms = (_ms(x) for x in (durs or "").split(","))
+        hooks.append({"d": d, "ev": ev, "n": n, "durs": sorted(x for x in ms if x is not None)})
 
     sunk = [{"p": p, "cat": cat, "pl": pl, "name": n, "tok": t}
             for p, cat, pl, n, t in conn.execute(

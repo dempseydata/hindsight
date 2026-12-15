@@ -127,6 +127,14 @@ def fixture_db(path):
          ' "hook.duration_ms": 1.2}'),
         ("hook_execution_complete", "s1", "2026-08-04T09:00:00Z",
          '{"hook_event": "Stop", "total_duration_ms": 80}'),
+        # #176: grouped by (day, event); a stringified duration counts, a
+        # missing one fires but has no duration, a missing event reads '?'
+        ("hook_execution_complete", "s1", "2026-08-04T10:00:00Z",
+         '{"hook_event": "Stop", "total_duration_ms": "20"}'),
+        ("hook_execution_complete", "s1", "2026-08-04T11:00:00Z",
+         '{"hook_event": "Stop"}'),
+        ("hook_execution_complete", "s1", "2026-08-04T12:00:00Z",
+         '{"total_duration_ms": 5}'),
         # reliability panel (#14): two retries and one exhaustion on s1 —
         # the CLI stringifies numbers on some paths, so one of each shape
         ("api_error", "s1", "2026-08-03T09:00:01Z",
@@ -866,7 +874,9 @@ class ServerTest(unittest.TestCase):
         # latency from OTEL api_request; coverage + exclusion stated
         self.assertEqual(w["lat"][0]["durs"], [1500])
         self.assertEqual(w["lat"][0]["m"], "sonnet-5")
-        self.assertEqual(w["hooks"], [{"d": "2026-08-04", "ev": "Stop", "dur": 80}])
+        self.assertEqual(w["hooks"], [
+            {"d": "2026-08-04", "ev": "Stop", "n": 3, "durs": [20, 80]},
+            {"d": "2026-08-04", "ev": "?", "n": 1, "durs": [5]}])
         self.assertEqual(w["cov"]["excluded"], 1)
         self.assertEqual(w["cov"]["usage_sessions"], 4)
         self.assertEqual(w["cov"]["hook"], "2026-08-04")

@@ -6,7 +6,7 @@
 import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
 import { chromium } from "playwright";
-import { readFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import { serveFixture } from "./floor.mjs";
 import { DAY_SET, FILTERS, readDeltas } from "./deltas.mjs";
 
@@ -404,4 +404,24 @@ test("a hooks window before hook capture is a stated gap, not 'none in filter'",
   assert.doesNotMatch(text, /none in filter/);
   assert.match(text, /hook capture from 2099-01-01 — this window predates it: a gap, not a zero/);
   await ctx.close();
+});
+
+// #176: the hook panel reads the same whatever grain /api/where ships hooks
+// at. Pinned on the fixture store: every row's cells and every spark day's
+// count, across windows. A missing baseline is written once, then compared.
+test("#176: the hook panel's counts, sparks and percentiles are pinned", async () => {
+  const file = new URL("baselines/hooks.json", import.meta.url);
+  const seen = {};
+  for (const [k, filter] of Object.entries(FILTERS)) {
+    const { ctx, page } = await open(`${full.url}/where`, { filter });
+    seen[k] = await panel(page, "hooks").locator("tbody tr").evaluateAll(trs => trs.map(tr => ({
+      cells: [...tr.querySelectorAll("td")].filter(td => !td.querySelector("[data-spark]")).map(td => td.textContent.trim()),
+      days: [...tr.querySelectorAll("title")].map(t => t.textContent) })));
+    await ctx.close();
+  }
+  assert.ok(seen["90"].length, "the fixture has hook rows");
+  let pinned;
+  try { pinned = JSON.parse(readFileSync(file)); }
+  catch { writeFileSync(file, JSON.stringify(seen, null, 1) + "\n"); assert.fail("baseline written; rerun"); }
+  assert.deepEqual(seen, pinned);
 });

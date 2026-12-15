@@ -15,7 +15,7 @@ export type WhereData = {
   cs: { ty: string; c: string; s: number[] }[]
   models: { d: string; p: string; m: string; n: number; t: T4 }[]
   lat: { d: string; p: string | null; m: string; durs: number[] }[]
-  hooks: { d: string; ev: string; dur: number | null }[]
+  hooks: { d: string | null; ev: string; n: number; durs: number[] }[]   // (day, event) groups (#176)
   retries: { d: string; p: string | null; sid: string; m: string; ex: boolean; ms: number | null }[]
   conn: { d: string; p: string | null; sid: string; srv: string; st: string; ms: number | null }[]
   errs: Err[]
@@ -240,9 +240,9 @@ export function hooks() {
   for (const h of WHERE.hooks) {
     if (h.d && !inWin(h.d)) continue     // user-scope: no project filter
     const o = g[h.ev] ??= { n: 0, dur: [], perDay: {} }
-    o.n++
-    if (h.dur != null) o.dur.push(h.dur)
-    o.perDay[h.d] = (o.perDay[h.d] || 0) + 1
+    o.n += h.n
+    o.dur.push(...h.durs)
+    if (h.d) o.perDay[h.d] = (o.perDay[h.d] || 0) + h.n
   }
   return Object.entries(g).sort((a, b) => b[1].n - a[1].n).map(([ev, o]) => {
     o.dur.sort((a, b) => a - b)

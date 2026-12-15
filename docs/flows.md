@@ -37,7 +37,7 @@ the `listener` health row updated.
 
 ## F2 — Capture hook (Claude Code → capture.py → raw store)
 
-**Actor:** Claude Code firing `SessionStart`, `Stop` or `SubagentStop`, registered by the plugin's `hooks/hooks.json` with `"async": true`, so the turn never waits (ADR-0033, ADR-0036). **Precondition:** none — `analyze.init_db` creates `<home>` and the db, and runs any pending migration (F3 step 0) outside the analysis flock. **Outcome:** verbatim transcript lines past the high-water in `raw_records`; the `capture` health row updated.
+**Actor:** Claude Code firing `SessionStart`, `Stop` or `SubagentStop`, registered by the plugin's `hooks/hooks.json` with `"async": true`, so the turn never waits (ADR-0033, ADR-0036). **Precondition:** none — `schema.init_db` creates `<home>` and the db, and runs any pending migration (F3 step 0) outside the analysis flock. **Outcome:** verbatim transcript lines past the high-water in `raw_records`; the `capture` health row updated.
 
 | Step | Where | Check | Side effect |
 | --- | --- | --- | --- |

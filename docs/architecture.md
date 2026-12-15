@@ -4,7 +4,7 @@ Local observability over Claude Code history for one operator. Three levels: who
 it talks to, the runnable pieces and the store between them, and the Python modules behind
 the hooks, the analysis run and the server.
 
-**Basis:** the code in `cli/` at schema version 12 (`PRAGMA user_version`, `analyze.init_db`),
+**Basis:** the code in `cli/` at schema version 12 (`PRAGMA user_version`, `schema.init_db`),
 plugin version 2.1.0, module docstrings, and ADR-0001 → 0041. Where this document and the code
 disagree, the code is right; re-derive when a module is added, split, or gains a cross-directory
 import. Vocabulary is in [CONTEXT.md](../CONTEXT.md); each decision cited below is in [adr/](adr/).
@@ -113,9 +113,9 @@ C4Container
 - **Write and read never share a process.** Capture, ingest and analysis write; serve and the health check open the DB read-only and serve has no run button (ADR-0008). Refresh is a browser reload.
 - **Three ingest paths, one store.** Transcript lines arrive through the capture hook on Stop, with the run's sweep as the catch-up for a missed firing (`analyze.py:759-782`); OTEL arrives live through the listener; derivation then parses the raw store, never the files (ADR-0031). The where view joins OTEL and derived rows.
 - **Single-flight analysis.** `run_analysis` takes a non-blocking `flock` on `analysis.lock` beside the DB; a second run (manual during the nightly) prints one line and exits (`analyze.py:2000-2010`). Each job's failure rolls back, is logged, and lands in the `analysis` health row (`analyze.py:2019-2025`, `2103-2104`), which the health check reports at the next SessionStart.
-- **`eval/` is a runtime dependency, not just a test suite.** `analyze.py` puts `eval/` on `sys.path` and imports `score` (`analyze.py:223-224`); `serve.py:75` and `how.py:53` import from it on the back of that path insert. The capture hook imports `analyze.init_db` (`capture.py:200`), so it loads `eval/score.py` too. These are the only cross-directory imports.
+- **`eval/` is a runtime dependency, not just a test suite.** `analyze.py` puts `eval/` on `sys.path` and imports `score`; `serve.py:75` and `how.py:53` import from it on the back of that path insert. The capture hook opens the store through `schema.init_db`, never through `analyze`, so it never loads `eval/score.py` (#114). These are the only cross-directory imports.
 - **The design contract is inlined, not linked.** `design/tokens.css` is read by serve per request and inlined into the bundle's `index.html` (`serve.app_file`), so a token edit shows on next reload with no rebuild; the bundle compiles in token names only (ADR-0047 §4).
-- **Schema and migrations live in one place.** `SCHEMA` plus the `user_version`-gated steps in `analyze.init_db` (`analyze.py:410-554`). v10 adds the raw store, registry, records index, deriver state, health and OTel histogram tables, then switches to incremental auto-vacuum with a full `VACUUM` (`_migrate_v10`, `analyze.py:651-671`); v11 drops `audit.date`; v12 drops `scan_runs`; v13 redacts the stored backstop blobs and runs a full `VACUUM`, moving the version only once the `VACUUM` succeeds (`_migrate_v13`). The listener creates only its two `otel_*` tables (`listener.py:34-61`). Because the capture hook opens the store through `init_db`, a hook firing can be the process that migrates it.
+- **Schema and migrations live in one place.** `SCHEMA` plus the `user_version`-gated steps in `init_db`, in `cli/schema.py` (#114; `analyze` re-exports it). v10 adds the raw store, registry, records index, deriver state, health and OTel histogram tables, then switches to incremental auto-vacuum with a full `VACUUM` (`_migrate_v10`); v11 drops `audit.date`; v12 drops `scan_runs`; v13 redacts the stored backstop blobs and runs a full `VACUUM`, moving the version only once the `VACUUM` succeeds (`_migrate_v13`). The listener creates only its two `otel_*` tables (`listener.py:34-61`). Because the capture hook opens the store through `init_db`, a hook firing can be the process that migrates it.
 
 ## L3 — Components: the `cli/` Python modules
 
@@ -128,10 +128,11 @@ C4Component
   UpdateLayoutConfig($c4ShapeInRow="3", $c4BoundaryInRow="1")
 
   Container_Boundary(run, "Analysis run") {
-    Component(analyze, "analyze.py", "entrypoint · 66 functions", "Schema owner and every migration, sweep, bookkeeping (identity, presence, rename canonicalisation — ADR-0018), the four versioned derivers' driver, drift guard (ADR-0037), OTel cross-check, what-pass, status narrative, backstop, compaction (ADR-0034), `attribute` and `acknowledge-breakage` subcommands. Owns day_sql() and local_day() (ADR-0014).")
+    Component(analyze, "analyze.py", "entrypoint · 66 functions", "Sweep, bookkeeping (identity, presence, rename canonicalisation — ADR-0018), the four versioned derivers' driver, drift guard (ADR-0037), OTel cross-check, what-pass, status narrative, backstop, compaction (ADR-0034), `attribute` and `acknowledge-breakage` subcommands. Owns day_sql() and local_day() (ADR-0014).")
     Component(extract, "extract.py", "indexed extractor", "Keeps user and assistant text plus one-line Edit/Write target markers, drops tool results, numbers every piece [n] ROLE, 1,500 chars a piece, writes a piece→uuid sidecar map. 180K chunk cap (ADR-0002). Run as a subprocess over the raw records on stdin.")
     Component(substrate, "substrate.py", "leaf · transcript grammar", "Parses a session's raw records and its subagents' (ADR-0019) → tool_events (paired, deduped, consumer-classified, error_text on failed calls — ADR-0027), usage, command_grains, field_histogram; mechanical adr_count, live-session window.")
     Component(sunk, "sunk_cost.py", "leaf · stdlib only", "What a session pays before the first prompt: CLAUDE.md chain with @-imports expanded, skill and command descriptions, MCP config, per project, plugins as a grouping level.")
+    Component(schema, "schema.py", "leaf · the store's schema", "SCHEMA, init_db and every user_version migration, store_blob. Imports only home and redact, so opening the store never loads eval/ (#114).")
     Component(backfill, "import_backfill.py", "one-off importer", "Re-derives each cached session's status from the files alone; idempotent.")
   }
 
@@ -141,7 +142,7 @@ C4Component
   }
 
   Container_Boundary(ing, "Hooks and ingest") {
-    Component(capture, "capture.py", "per-event process · async hook", "Raw capture, folder identity, write_health(). Imports home at load; analyze.init_db only once the payload is accepted.")
+    Component(capture, "capture.py", "per-event process · async hook", "Raw capture, folder identity, write_health(). Imports home at load; schema.init_db only once the payload is accepted.")
     Component(health, "health.py", "per-event process · sync hook", "launchctl print for both jobs, re-point current, read-only health queries, one systemMessage line.")
     Component(listener, "listener.py", "http.server · launchd", "OTLP JSON in, rows out. Imports capture.write_health and home.")
   }
@@ -169,7 +170,8 @@ C4Component
   Rel(serve, how, "import how", "how_data()")
   Rel(serve, analyze, "day_sql, local_day, session_day, paths", "")
   Rel(serve, score, "BOUNDS, BOUNDS_V2", "")
-  Rel(capture, analyze, "init_db (deferred)", "")
+  Rel(capture, schema, "init_db (deferred)", "")
+  Rel(analyze, schema, "SCHEMA, init_db, store_blob (re-exported)", "")
   Rel(capture, home, "home", "")
   Rel(health, home, "home, labels, domain", "")
   Rel(listener, capture, "write_health", "")
@@ -186,9 +188,9 @@ C4Component
 
 </details>
 
-- **Import direction is enforced by design, not tooling.** `substrate.py`, `sunk_cost.py` and `home.py` are leaves: others import them, never the reverse. Substrate's one `cli/` import is `FILE_TOOLS` from extract. `analyze` ↔ `how` and `analyze` ↔ `capture` are cycles broken by late imports (`analyze.py:1587`, `capture.py:200`).
+- **Import direction is enforced by design, not tooling.** `substrate.py`, `sunk_cost.py`, `schema.py` and `home.py` are leaves: others import them, never the reverse. Substrate's one `cli/` import is `FILE_TOOLS` from extract. `analyze` ↔ `how` is a cycle broken by a late import in `analyze`. Capture's import of `schema` is late too, but only to keep its early exits cheap: there is no cycle.
 - **The hooks stay cheap until they know the payload is theirs.** `capture.py` exits on a bad event name or a path not ending `.jsonl` before importing `analyze` (`capture.py:197-200`); `health.py` imports only `home` and the stdlib, and quotes its `mode=ro` URI by hand to avoid `urllib.request`'s import cost (`health.py:26`).
-- **`analyze.py` is the god module.** 66 functions, 2,199 lines: the schema and every migration, the sweep, the derivers' driver, the drift guard and cross-check, the model call, the narrative, the backstop, compaction and two subcommands. Serve and how both reach into it for day bucketing and paths, and the capture hook for `init_db`. The day helpers and the schema remain the two obvious seams if a split is ever wanted.
+- **`analyze.py` is the god module.** 66 functions, 2,199 lines: the sweep, the derivers' driver, the drift guard and cross-check, the model call, the narrative, the backstop, compaction and two subcommands. Serve and how both reach into it for day bucketing and paths, The schema has been split out (`schema.py`, #114). The day helpers remain the obvious seam if a further split is ever wanted.
 - **Prompts and the bundle are data.** `cli/prompts/*.txt` and the committed bundle `cli/app/` are read at run time; no module owns them beyond the path constant. The bundle is rebuilt from `ui/` with Node at development time only; serving it needs none (ADR-0044 §2–3).
 - **The error line is a view concern.** `serve.error_line` (`serve.py:539-552`) derives the grouping key from stored `error_text` at render; the browser (`ui/src/lib/where.ts`) only groups and renders. Tuning the rules never costs a rescan (ADR-0027 §3).
 - **Project names come from the transcript directory.** `project_name` strips the dash-encoded form of the workspace folder (`DEFAULT_PROJECTS_DIR`, default `~/Documents/Claude`) from the directory name; a directory outside it keeps its full encoded name (`analyze.py:716-719`). `sync_sessions` calls it without `--projects-dir` (`analyze.py:809`), so that flag does not move the prefix.
@@ -198,7 +200,7 @@ C4Component
 | Layer | Choice | Where |
 | --- | --- | --- |
 | Language | Python 3 stdlib only — no pip dependencies (ADR-0003) | `cli/*.py`, `eval/*.py` |
-| Store | SQLite, one file `hindsight.db` in Hindsight home (`~/.hindsight/` or `$HINDSIGHT_HOME`, `cli/home.py`), WAL, incremental auto-vacuum; schema and migrations owned by `analyze.py`, gated by `PRAGMA user_version` (currently 12) | `cli/analyze.py:410-554` |
+| Store | SQLite, one file `hindsight.db` in Hindsight home (`~/.hindsight/` or `$HINDSIGHT_HOME`, `cli/home.py`), WAL, incremental auto-vacuum; schema and migrations owned by `schema.py`, gated by `PRAGMA user_version` (currently 12) | `cli/schema.py` |
 | HTTP | `http.server.ThreadingHTTPServer`, twice: ingest `:4318` and serve `:8321`, both bound to `127.0.0.1` | `cli/listener.py:241`, `cli/serve.py:886` |
 | Model | `claude -p --model claude-haiku-4-5-20251001 --tools "" --strict-mcp-config` with hooks disabled, as a subprocess from an empty cwd, prompt on stdin, 300 s timeout | `cli/analyze.py:205,225,1625-1656` |
 | Hooks | `capture.py` async on SessionStart / Stop / SubagentStop; `health.py` sync on SessionStart, 5 s timeout | `hooks/hooks.json` |
@@ -246,7 +248,7 @@ Each entry is a fact about the code as written, not a checklist item. Ordered by
 9. **Transcript text can steer the model's wording.** The extract is bracketed as data (ADR-0016) and the child runs with no tools, no MCP and hooks disabled (`analyze.py:1628`; the flags are trusted, not verified here), but what-pass output is gated only by a leading `SKIP` or `###`. `eval/run.py` calls `claude -p` without those flags, over committed fixtures — developer-only.
 10. **Project names from the DB build filesystem paths.** `how.py:458-462` and `serve.py:573` join `sessions.project` (and every former name) onto the workspace dir without sanitising, then read `local-process.md`, `docs/adr/*.md` and run `git log` there. Names come from transcript directory names (`sync_sessions`, `analyze.py:785-813`); a traversal would need a directory named with `../`, which Claude Code's encoding (every non-alphanumeric to `-`) does not produce.
 11. **Extracts and raw model output live on disk in plain text** under the analysis work dir (`$CLAUDE_PLUGIN_DATA/analysis`, or `local-data/analysis/` for a working-copy run) — user and assistant message text at 1,500 chars per piece — plus `<home>/logs/analyze.log` echoing the first 80 chars of any rejected model output (`analyze.py:1497-1499`). Outside git; not encrypted; the work dir is owner-only (`0700`, set by `extract_session` whatever the umask), so the exposure is backups and anything running as the operator.
-12. **`eval/` failing breaks production.** A broken or missing `eval/score.py` fails the import of `analyze.py`, so the analysis run, serve, how and — through `init_db` — the capture hook all stop (`analyze.py:223-224`, `capture.py:200`). Capture swallows the error, so the symptom is silence until the sweep or health check notices.
+12. **`eval/` failing breaks production.** A broken or missing `eval/score.py` fails the import of `analyze.py`, so the analysis run, serve and how all stop. They fail loudly. Capture no longer goes down with them: it opens the store through `schema.py`, which never imports `eval/`, and a test runs capture with the gate's import blocked (#114). The analysis run's sweep catches up on whatever capture stored.
 13. **The launchd jobs pin an absolute Python path, the `<home>/current` path and the installing shell's `PATH`** (`hindsight.py:51-69`). The health check re-points `current` to whatever `CLAUDE_PLUGIN_ROOT` the starting session names and kickstarts the listener (`health.py:58-69,115`), so a plugin update takes effect at the next SessionStart — and a session run from a dev checkout swaps the code launchd runs. Upgrade Homebrew Python, or install from a shell whose `PATH` lacks `claude`, and the agents fail into their log files. The health check's budget is about 100 ms by design, but it can spend up to two 1 s `launchctl` calls under a 5 s hook timeout (`health.py:39-43,112`).
 14. **No rate or cost ceiling on the model loop beyond serial execution.** A run processes every selectable session one call at a time until `LimitExhausted` (`analyze.py:2064-2080`); the only cap is the CLI's own limit, detected by `LIMIT_RE` on either stream of a non-zero exit. The phrases come from the CLI's strings, not from a live stop, so a future CLI that rewords its limit line turns a pause into a night of failed sessions (`partial`, retried) until `LIMIT_RE` is updated.
 15. **Jobs fail open, by decision.** Each job is wrapped so a failure rolls back, prints one line and lets the next job run (`analyze.py:2019-2025`; #77: never trade mechanical fact for a nicety). The failure is recorded in the `analysis` health row and surfaced by the next SessionStart's health check, not by a stopped run. The drift guard cannot see a CLI that drops the `version` key itself (ADR-0020).

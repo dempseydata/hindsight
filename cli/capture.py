@@ -197,7 +197,9 @@ def main(argv):
     if (not isinstance(hook, dict) or hook.get("hook_event_name") not in EVENTS
             or not is_transcript(hook.get("transcript_path"))):
         return  # not ours, or nothing named to capture: not collection's failure
-    from analyze import init_db  # the schema's owner; deferred past the cheap exits
+    # deferred past the cheap exits; never through analyze, so a broken
+    # eval gate (eval/score.py) can't stop capture silently (#114)
+    from schema import init_db
     conn = init_db(home() / "hindsight.db")
     try:
         try:

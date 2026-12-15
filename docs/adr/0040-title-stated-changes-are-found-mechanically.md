@@ -40,4 +40,5 @@ This amends ADR-0035 §2: a title-stated change is now found by code, not by the
 - Two failures are left untouched:
   - the explainer case naming the wrong half of ADR-0010's title (2 of 15 Haiku calls);
   - the 300 s `CALL_TIMEOUT`, hit once with a single call in flight.
+- The gate stays in `eval/score.py`, so a broken eval stops the analysis run, serve and how. It does not stop capture: since #114, capture opens the store through `cli/schema.py`, which never imports `analyze` or `eval/`.
 - CONTEXT.md: **Superseded** changes ("judged by the narrative" covers ADR-drawn lines only), and **Title change** is added.

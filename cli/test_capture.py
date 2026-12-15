@@ -206,6 +206,22 @@ class CaptureTest(unittest.TestCase):
         self.assertEqual(proc.returncode, 0)
         self.assertLess(time.perf_counter() - start, 3)
 
+    def test_a_broken_eval_gate_cannot_stop_capture(self):
+        """#114: capture never imports the eval gate (eval/score.py), so an
+        import error there leaves it collecting and reporting health. Spawned,
+        because other tests have already imported analyze in this process."""
+        self.parent.write_bytes(L1)
+        gate_broken = ("import runpy, sys; sys.modules['score'] = None; "
+                       f"runpy.run_path({str(CAPTURE)!r}, run_name='__main__')")
+        r = subprocess.run(
+            [sys.executable, "-c", gate_broken], capture_output=True, timeout=10,
+            input=json.dumps({"session_id": "sess-1", "hook_event_name": "Stop",
+                              "transcript_path": str(self.parent)}).encode(),
+            env={**os.environ, "HINDSIGHT_HOME": str(self.home)})
+        self.assertEqual((r.returncode, r.stdout, r.stderr), (0, b"", b""))
+        self.assertEqual(self.records(), [L1])
+        self.assertIsNone(self.health()["last_error"])
+
 
 class RegistrationTest(unittest.TestCase):
     """The plugin registers one async capture entry on the three events, and

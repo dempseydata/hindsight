@@ -243,13 +243,109 @@ def build_empty_store(root):
     return db
 
 
-def build_fixture_store(root, backlog=True, breakage=False):
+# The *flags* store's planted error changes (spec #177; bottleneck-flag-
+# scenarios.md, Test data): (consumer, project, [(day, calls, errors)]).
+# Skill consumers, so no other panel moves. At 14 days the prior window is
+# 08-04 – 08-17 and the current 08-18 – 08-31; at 90, 03-05 – 06-02 and
+# 06-03 – 08-31. No plant has calls in both halves of the 7-day pair
+# (08-18 – 08-24, 08-25 – 08-31), so none flags at 7 or 28 days.
+FLAG_PLANTS = [
+    ("deploy-check", "atlas", [("2026-08-12", 30, 3), ("2026-08-27", 30, 6)]),    # A: 14 days, 2× errors
+    ("release-notes", "beacon", [("2026-08-12", 25, 0), ("2026-08-27", 25, 3)]),  # B: 14 days, new errors
+    ("nm-ratio", "atlas", [("2026-08-12", 30, 1), ("2026-08-27", 30, 2)]),        # 1 → 2: never
+    ("nm-zero", "atlas", [("2026-08-12", 25, 0), ("2026-08-27", 25, 2)]),         # 0 → 2: never
+    ("nm-floor", "atlas", [("2026-08-12", 19, 2), ("2026-08-27", 20, 5)]),        # 19 prior calls: never
+    ("nightly-sync", "atlas", [("2026-04-11", 40, 2), ("2026-06-20", 40, 8)]),    # 90 days only: 4× errors
+]
+# Its latency plants: (type, consumer, mcp tool, project, [(day, calls,
+# paired, ms)]), on the same days as the error plants, no errors. New
+# consumers, so no other row moves. Model opus-5's api_request durations are
+# doubled from 08-18 instead: slower at 14 days, both halves alike at 7.
+LATENCY_PLANTS = [
+    ("mcp", "docs", "lookup", "atlas", [("2026-08-12", 30, 30, 1200), ("2026-08-27", 30, 30, 2400)]),   # slower
+    ("cli", "make", None, "atlas", [("2026-08-12", 30, 30, 3000), ("2026-08-27", 30, 30, 1200)]),       # faster
+    ("cli", "nm-samples", None, "atlas", [("2026-08-12", 29, 29, 1200), ("2026-08-27", 30, 30, 1800)]),  # 1.5×, 29 samples: never
+    ("cli", "nm-unpaired", None, "atlas", [("2026-08-12", 40, 25, 1200), ("2026-08-27", 40, 40, 2400)]),  # 25 paired: never
+    ("cli", "bench", None, "atlas", [("2026-04-11", 30, 30, 1200), ("2026-06-20", 30, 30, 2400)]),      # 90 days only: slower
+    ("mcp", "docs", "search", "atlas", [("2026-04-11", 30, 30, 1200), ("2026-06-20", 30, 30, 2400)]),   # 90 days only: slower
+]
+
+# Its MCP connection plants: (server, [(day, status, events)]), on atlas
+# sessions. Each server's current failures straddle the 7-day pair's halves
+# (08-20 | 08-27) so none flags at 7 days; at 28 every prior failure is
+# current, so ledger, vault and nm-flaky read new failures there.
+CONN_PLANTS = [
+    ("ledger", [("2026-08-20", "failed", 2), ("2026-08-27", "failed", 1)]),            # 0 → 3: new failures
+    ("vault", [("2026-08-12", "failed", 2), ("2026-08-20", "failed", 3),
+               ("2026-08-27", "failed", 2)]),                                            # 2 → 5: 2.5× failures
+    ("nm-flaky", [("2026-08-12", "failed", 1), ("2026-08-20", "failed", 1),
+                  ("2026-08-27", "failed", 1)]),                                         # 1 → 2: never
+    ("nm-closes", [("2026-08-12", "connected", 2), ("2026-08-20", "connected", 1),
+                   ("2026-08-27", "connected", 1), ("2026-08-27", "disconnected", 40)]),  # disconnects: never
+]
+
+# Its token plants: each OTel api_request token count from 08-18 times its
+# factor, set against the store's own 14-day movement (input −11%, output
+# +20%, cache read −0%) so the cards read input +40% (never), output +60%
+# and cache read +80%; the numeral +74% with cache reads shown, +14% hidden.
+TOKEN_PLANTS = {"input_tokens": 1.57, "output_tokens": 1.33, "cache_read_tokens": 1.81}
+
+
+def _plant_flags(conn, sessions):
+    """The *flags* store's error plants, each call on one session of its
+    project and day, paired, an error carrying its text (ADR-0027); then its
+    latency plants, an unpaired call with no result and no error flag."""
+    sid_of = {(p, d): s for s, p, d in reversed(sessions)}   # each (project, day)'s first session
+    lat = []
+    for ty, c, mt, p, days in LATENCY_PLANTS:
+        for day, n, paired, ms in days:
+            at = datetime.fromisoformat(f"{day}T16:00:00")
+            res = (at + timedelta(milliseconds=ms)).isoformat(timespec="milliseconds") + "Z"
+            lat += [(sid_of[p, day], f"tu-{c}-{day}-{x}", f"mcp__{c}__{mt}" if mt else "Bash", f"{day}T16:00:00Z",
+                     res if x < paired else None, ty, c, mt, 0 if x < paired else None) for x in range(n)]
+    conn.executemany("INSERT INTO tool_events (session_id, tool_use_id, name, at, result_at,"
+                     " consumer_type, consumer, mcp_tool, is_error) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)", lat)
+    conn.execute("UPDATE otel_events SET attributes = json_set(attributes, '$.duration_ms',"
+                 " json_extract(attributes, '$.duration_ms') * 2) WHERE event_name = 'api_request'"
+                 " AND json_extract(attributes, '$.model') = 'claude-opus-5' AND timestamp >= '2026-08-18'")
+    # the token plants, every api_request from 08-18 alike, so the 7-day pair's halves keep their ratio
+    conn.execute("UPDATE otel_events SET attributes = json_set(attributes, "
+                 + ", ".join(f"'$.{k}', CAST(json_extract(attributes, '$.{k}') * {x} AS INTEGER)"
+                             for k, x in TOKEN_PLANTS.items())
+                 + ") WHERE event_name = 'api_request' AND timestamp >= '2026-08-18'")
+    rows = []
+    for c, p, days in FLAG_PLANTS:
+        for day, n, e in days:
+            sid = next(s for s, sp, d in sessions if sp == p and d == day)
+            rows += [(sid, f"tu-{c}-{day}-{x}", "Skill", f"{day}T16:00:00Z", f"{day}T16:00:01Z",
+                      "skill", c, int(x < e), f"Exit code 1\nerror: {c} target unreachable" if x < e else None)
+                     for x in range(n)]
+    conn.executemany("INSERT INTO tool_events (session_id, tool_use_id, name, at, result_at,"
+                     " consumer_type, consumer, is_error, error_text) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)", rows)
+    conn.executemany("INSERT INTO otel_events (event_name, session_id, timestamp, attributes)"
+                     " VALUES ('mcp_server_connection', ?, ?, ?)", [
+                         (sid_of["atlas", day], f"{day}T16:00:00Z", json.dumps(
+                             {"server_name": srv, "status": st, "duration_ms": 40}))
+                         for srv, days in CONN_PLANTS for day, st, n in days for _ in range(n)])
+
+
+def build_fixture_store(root, backlog=True, breakage=False, flags=False):
     """Build the synthetic store under root -> (db, projects_dir, claude_md).
     claude_md points at the store's own house master (seven stages); a caller
     sets how.USER_CLAUDE_MD to it. backlog=False analyses every session, so
     the analysis backlog is empty (W6). breakage=True adds one open breakage,
     so every old view renders its banner (S4); off by default, as the floor
-    is measured without a transient banner."""
+    is measured without a transient banner. flags=True makes the *flags*
+    store; off, the store is byte-identical to before it existed. It adds
+    FLAG_PLANTS (error flags at 14 days; nightly-sync at 90 only), then
+    LATENCY_PLANTS (docs/lookup slower and make faster at 14 days; bench and
+    docs/search slower at 90 only; nm-samples and nm-unpaired never), and
+    doubles opus-5's api_request durations from 08-18 (slower at 14 days;
+    no baseline at 90, its prior window starting before OTEL coverage), then
+    CONN_PLANTS (ledger new failures and vault 2.5× failures at 14 days, both
+    with nm-flaky new failures at 28; nm-closes never; no baseline at 90),
+    then TOKEN_PLANTS (output, cache read and the numeral at 14 days, the
+    numeral not with cache reads hidden; input never; no baseline at 90)."""
     import random
     root = Path(root)
     rnd = random.Random(167)
@@ -399,6 +495,8 @@ def build_fixture_store(root, backlog=True, breakage=False):
                  "total_duration_ms": 40 + i % 200})))
     conn.executemany("INSERT INTO otel_events (event_name, session_id, timestamp, attributes)"
                      " VALUES (?, ?, ?, ?)", otel)
+    if flags:
+        _plant_flags(conn, sessions)
     conn.executemany("INSERT INTO sunk_cost VALUES (?, ?, ?, ?, 'p', ?)", [
         (None, "claude-md", None, "~/.claude/CLAUDE.md", 900),
         (None, "skill", "toolkit", "grilling", 400), ("atlas", "skill", None, "tdd", 650),

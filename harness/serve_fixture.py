@@ -1,7 +1,7 @@
 """Dev-only launcher (ADR-0047 §9): serves the synthetic fixture store for
 the floor harness. Never shipped, never run by the plugin.
 
-  python3 harness/serve_fixture.py [full|full-breakage|no-backlog|empty]
+  python3 harness/serve_fixture.py [full|full-breakage|flags|no-backlog|empty]
 
 Builds the store in a temp dir, prints the base URL as its first line, and
 serves until killed. test_helpers pins the time zone at import; the house
@@ -22,11 +22,11 @@ signal.signal(signal.SIGTERM, lambda *a: sys.exit(0))   # kill() unwinds, so the
 with tempfile.TemporaryDirectory() as tmp:
     if store == "empty":
         db, projects = build_empty_store(Path(tmp)), tmp
-    elif store in ("full", "full-breakage", "no-backlog"):
+    elif store in ("full", "full-breakage", "flags", "no-backlog"):
         db, projects, how.USER_CLAUDE_MD = build_fixture_store(
-            Path(tmp), backlog=store != "no-backlog", breakage=store == "full-breakage")
+            Path(tmp), backlog=store != "no-backlog", breakage=store == "full-breakage", flags=store == "flags")
     else:
-        sys.exit(f"unknown store {store!r}: full, full-breakage, no-backlog or empty")
+        sys.exit(f"unknown store {store!r}: full, full-breakage, flags, no-backlog or empty")
     server = serve.make_server(0, db, projects)
     server.RequestHandlerClass.log_message = lambda *a: None   # quiet: its access lines would go to stderr
     print(f"http://127.0.0.1:{server.server_address[1]}", flush=True)

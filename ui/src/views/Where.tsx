@@ -7,7 +7,7 @@ import { ChartContainer, type ChartConfig } from "@/components/ui/chart"
 import { DATA, S, fmt, inWin, setHideCR, toggleDay, winEnd } from "@/lib/filter"
 import {
   AXIS, WHERE, cards, chartDays, cli, connections, errorGroups, fmtMs, hooks, league, mcp, models, retries,
-  sunk, type LeagueRow,
+  noBaseline, sunk, type Flag, type LeagueRow,
 } from "@/lib/where"
 import { cn } from "@/lib/utils"
 
@@ -21,26 +21,39 @@ const tcount = (k: string) => WHERE.cov.src[k] || 0
 // (ADR-0045 §3, §5) without a density change.
 export function Where() {
   const cov = WHERE.cov
+  // the category chips scope the league, so the strip reads the same rows
+  const [on, setOn] = useState(() => new Set(WHERE.cats.filter(c => c.on).map(c => c.t)))
+  const l = league(on), m = models(), x = mcp(), c = cli(), cs = connections(), tc = cards()
+  // the flagged rows in panel order, as the strip names them, each with its row's own key
+  const flagged: Flagged[] = [
+    ...[tc.numeral, ...tc.cards].map(o => ["Tokens per day", o.label, o.flag, o.label] as const),
+    ...l.rows.map(o => ["Consumer league", o.c, o.flag, o.k] as const),
+    ...m.map(o => ["Models", o.m, o.flag, o.m] as const),
+    ...x.flatMap(s => s.tools.map(t => ["MCP servers", `${s.name}/${t.tool}`, t.flag, `${s.name}/${t.tool}`] as const)),
+    ...c.main.map(o => ["CLI tools", o.c, o.flag, o.c] as const),
+    ...cs.map(o => ["Reliability", o.s, o.flag, o.s] as const),
+  ]
   return (
     <>
       {/* coverage honesty: one global line, visible (ADR-0030 §4) */}
       <p id="wcov" className="text-xs text-ink2">
         {`tokens for ${cov.usage_sessions} of ${cov.sessions} synced sessions — ${tcount("otel")} from OTEL api_request, ${tcount("raw") + tcount("compacted") + tcount("v1")} from transcript usage (${["raw", "compacted", "v1"].filter(tcount).map(k => `${k} ${tcount(k)}`).join(", ") || "none"}; output tokens undercounted, ADR-0033; ${cov.span[0] || "—"} → ${cov.span[1] || "—"}; pruned transcripts read unknown, never zero) · OTEL capture from ${cov.otel || "—"} · hooks from ${cov.hook || "—"} · ${cov.excluded} of hindsight's own analysis sessions excluded from everything here`}
       </p>
-      <Header />
-      <League />
+      <Header t={tc} />
+      <Insight flagged={flagged} />
+      <League l={l} on={on} setOn={setOn} />
       <Panel id="models" icon={Cpu} title="Models"
         sub={`api latency from OTEL api_request — capture began ${cov.otel || "—"}, so models unused since then read —.`}
         help="token counts per session come from OTEL api_request where OTEL saw the session, else from transcript usage (see the coverage line). No pricing columns, ever (ADR-0003).">
-        <Models />
+        <Models rows={m} />
       </Panel>
       <Panel id="mcp" icon={Plug} title="MCP servers" sub="unpaired calls count but carry no duration and read unknown (+n?), not ok."
         help="server → tool split; errors/day in red beneath the calls spark; latency from tool_use→tool_result pairing.">
-        <Mcp />
+        <Mcp servers={x} />
       </Panel>
       <Panel id="cli" icon={Terminal} title="CLI tools"
         help="programs parsed from Bash commands and found outside OS-shipped paths (OS-shipped binaries and shell builtins are classed shell — league rows behind its shell chip); no subcommand grain exists in the parse.">
-        <Cli />
+        <Cli rows={c} />
       </Panel>
       <Panel id="sunk" icon={Hourglass} title="Session-start sunk cost" sub="Reads today's filesystem, all-time — the window doesn't apply, project chips do."
         help={`what a session pays before the first prompt — ${cov.excluded} of hindsight's own analysis sessions self-excluded. size/4 estimates; the measured median (first main-loop API request per session, from OTEL api_request where OTEL saw it, else transcript usage) carries authority — the gap between itemized eager cost and the median is system-prompt/built-in overhead, invisible to the file scan.`}>
@@ -49,7 +62,7 @@ export function Where() {
       <Panel id="reliability" icon={Activity} title="Reliability"
         sub={`OTEL-fed — capture began ${cov.otel || "—"}, the shaded spark region predates it. A session OTEL saw but sync never did counts with its project unknown, so a project chip hides it.`}
         help="retries and wall time lost, never spend — api_error carries no token counts. Retries are api_error events; exhausted is api_retries_exhausted, whose total_retry_duration_ms is the wall lost. MCP attempts are connected + failed per server (disconnected is a clean close, not an attempt); connect p50 over successful connections carrying a duration. Hover a sessions count for the ids. Hindsight's own analysis sessions are excluded.">
-        <Reliability />
+        <Reliability cs={cs} />
       </Panel>
       <Panel id="hooks" icon={Zap} title="Hook activity"
         sub={`Capture began ${cov.hook || "—"} — the shaded spark region predates it. Hooks are user-scope: project chips don't apply.`}
@@ -89,8 +102,7 @@ function Panel({ id, icon: Icon, title, sub, help, actions, children }: {
 
 // ---------- the header: numeral, token chart, key figures ----------
 
-function Header() {
-  const { numeral, cards: figs } = cards()
+function Header({ t: { numeral, cards: figs } }: { t: ReturnType<typeof cards> }) {
   return (
     // isolate: the chart's scroller stays one stacking context, so the panels
     // below keep their raster when the page is measured at rest (R2)
@@ -118,22 +130,28 @@ function Header() {
 
 type Fig = ReturnType<typeof cards>["numeral"]
 function Figure({ f, big = false }: { f: Fig; big?: boolean }) {
+  // a flag: its word in a caution badge beside the delta, the prior figure beside the current one;
+  // unflagged, the markup is as before flags (no wrapper, attribute or reserved space)
+  const delta = <Delta d={f.delta} cost={f.cost} />
   const head = <span className="flex items-center justify-between gap-2 font-mono text-xs uppercase text-ink2">
-    <span>{f.label}</span><Delta d={f.delta} cost={f.cost} /></span>
+    <span>{f.label}</span>{f.flag ? <span className="flex items-center gap-1.5"><FlagMark f={f.flag} />{delta}</span> : delta}</span>
+  const was = f.flag && <span data-was className="whitespace-nowrap font-mono text-xs text-ink2">was {f.flag.was}</span>
+  const num = "font-mono text-5xl font-semibold leading-none text-ink tabular-nums"
   return big ? (
-    <div data-numeral className="flex w-full flex-col rounded-md border border-line bg-well px-3 py-2">
+    <div data-numeral data-flag={f.flag?.word} className="flex w-full flex-col rounded-md border border-line bg-well px-3 py-2">
       {head}
-      <b className="mt-1 font-mono text-5xl font-semibold leading-none text-ink tabular-nums">{fmt(f.value)}</b>
+      {was ? <span className="mt-1 flex items-baseline gap-1.5"><b className={num}>{fmt(f.value)}</b>{was}</span>
+        : <b className={`mt-1 ${num}`}>{fmt(f.value)}</b>}
       <small className="mt-1 text-xs text-ink2">{S.hideCR ? "input + output + cache create" : "input + output + cache"}</small>
       <Spark days={f.days} vals={f.vals} className="mt-auto h-8" />
     </div>
   ) : (
-    <div data-stat={f.label} className="flex items-center gap-2 rounded-md border border-line bg-well px-2.5 py-1">
-      <span className="flex w-40 shrink-0 flex-col">
+    <div data-stat={f.label} data-flag={f.flag?.word} className="flex items-center gap-2 rounded-md border border-line bg-well px-2.5 py-1">
+      <span className={`flex ${f.flag ? "min-w-40" : "w-40"} shrink-0 flex-col`}>
         {head}
         <span className="flex items-baseline gap-1.5">
           <b className="font-mono text-base font-semibold leading-tight text-ink tabular-nums">{fmt(f.value)}</b>
-          {f.dim && <small className="truncate text-xs text-ink2">{f.dim}</small>}
+          {f.dim && <small className="truncate text-xs text-ink2">{f.dim}</small>}{was}
         </span>
       </span>
       <Spark days={f.days} vals={f.vals} className="h-6" />
@@ -204,6 +222,25 @@ function TokenChart() {
   )
 }
 
+// ---------- the insight strip (ADR-0045 §5, ADR-0049 §3) ----------
+
+// The view's flagged rows in panel order, each with the figures its row
+// shows, then one line per no-baseline reason. Neither: no strip, no space.
+type Flagged = readonly [panel: string, row: string, flag: Flag | null, key: string]
+function Insight({ flagged }: { flagged: Flagged[] }) {
+  const flags = flagged.filter(f => f[2]), none = noBaseline()
+  if (!flags.length && !none.length) return null
+  return (
+    <div role="note" aria-label="insight"
+      className={cn("rounded-lg border bg-panel px-4 py-1.5 text-sm text-ink", flags.length ? "border-dashed border-caution" : "border-line")}>
+      {flags.map(([panel, row, f, k]) => <p key={panel + "|" + k} className="flex items-center gap-2">
+        <Badge role="caution">{f!.word}</Badge><span>{`${panel} · ${row} · ${f!.now} · was ${f!.was}`}</span></p>)}
+      {none.map(n => <p key={n.reason} className="flex items-center gap-2">
+        <Badge>no baseline</Badge><span>{`${n.signals.join(", ")} — ${n.reason}`}</span></p>)}
+    </div>
+  )
+}
+
 // ---------- the consumer league ----------
 
 const th = "px-3 py-1.5 text-left font-mono text-xs font-normal uppercase text-ink3"
@@ -231,9 +268,7 @@ function ErrCount({ e, nu }: { e: number; nu?: number }) {
 
 // the league's columns: consumer, spark, calls, err, session lens, message lens
 const LEAGUE_GRID = "flex items-center gap-x-4 px-4 [&>*:first-child]:min-w-0 [&>*:first-child]:flex-1 [&>*:nth-child(n+3)]:w-20 [&>*:nth-child(n+3)]:shrink-0"
-function League() {
-  const [on, setOn] = useState(() => new Set(WHERE.cats.filter(c => c.on).map(c => c.t)))
-  const l = league(on)
+function League({ l, on, setOn }: { l: ReturnType<typeof league>; on: Set<string>; setOn: (f: (s: Set<string>) => Set<string>) => void }) {
   const flip = (t: string) => setOn(s => { const n = new Set(s); n.has(t) ? n.delete(t) : n.add(t); return n })
   const chips = (
     <div role="group" aria-label="categories" className="flex flex-wrap gap-1">
@@ -275,9 +310,11 @@ function LeagueRowView({ o }: { o: LeagueRow }) {
   const tools = Object.entries(o.mcp).sort((a, b) => b[1] - a[1])
   const { groups, uncaptured } = errorGroups(o.errs)
   return (
-    <details data-k={o.k} className="group border-t border-line text-xs">
+    <details data-k={o.k} data-flag={o.flag?.word} className="group border-t border-line text-xs">
       <summary className={cn(LEAGUE_GRID, "cursor-pointer list-none py-1.5 hover:bg-muted group-open:bg-well")}>
-        <span className="flex min-w-0 items-center gap-1.5"><Badge>{o.ty}</Badge><span className="truncate text-ink">{o.c}</span></span>
+        <span className="flex min-w-0 items-center gap-1.5"><Badge>{o.ty}</Badge><span className="truncate text-ink">{o.c}</span>
+          {o.flag && <><Badge role="caution">{o.flag.word}</Badge>
+            <span className="shrink-0 whitespace-nowrap font-mono text-ink2">{o.flag.now} · <span data-was>was {o.flag.was}</span></span></>}</span>
         <BarSpark axis={AXIS} perDay={o.perDay} err={o.e ? o.errDay : null} />
         <span className={num}>{fmt(o.n)}</span>
         <span className={num}><ErrCount e={o.e} nu={o.nu} /></span>
@@ -307,21 +344,26 @@ function LeagueRowView({ o }: { o: LeagueRow }) {
 
 // ---------- models, MCP, CLI ----------
 
-function Models() {
+// a flag: its word beside the row's name, its prior figure (Was) beside the current one
+const FlagMark = ({ f }: { f: Flag }) => <>{" "}<Badge role="caution" className="leading-4">{f.word}</Badge></>
+// a flag's prior figure, beside the current one in its cell
+const Was = ({ f }: { f: Flag | null }) => f && <>{" "}<span data-was className="whitespace-nowrap font-mono text-ink2">was {f.was}</span></>
+const P50 = ({ v, f }: { v: number | null; f: Flag | null }) => <td className={cn(td, num)}>{ms(v)}<Was f={f} /></td>
+
+function Models({ rows }: { rows: ReturnType<typeof models> }) {
   return (
     <Table head={[["model"], ["msgs/day"], ["msgs", true], ["in", true], ["out", true], ["cache cr", true], ["cache rd", true], ["api p50", true], ["api p95", true]]}>
-      {models().map(o => (
-        <tr key={o.m}>
-          <td className={td}>{o.m}</td><td className={td}><BarSpark axis={AXIS} perDay={o.perDay} lab={["msgs", "err"]} /></td>
+      {rows.map(o => (
+        <tr key={o.m} data-flag={o.flag?.word}>
+          <td className={td}>{o.m}{o.flag && <FlagMark f={o.flag} />}</td><td className={td}><BarSpark axis={AXIS} perDay={o.perDay} lab={["msgs", "err"]} /></td>
           <Num v={o.n} />{o.t.map((v, k) => <Num key={k} v={v} />)}
-          <td className={cn(td, num)}>{ms(o.p50)}</td><td className={cn(td, num)}>{ms(o.p95)}</td>
+          <P50 v={o.p50} f={o.flag} /><td className={cn(td, num)}>{ms(o.p95)}</td>
         </tr>))}
     </Table>
   )
 }
 
-function Mcp() {
-  const servers = mcp()
+function Mcp({ servers }: { servers: ReturnType<typeof mcp> }) {
   if (!servers.length) return <p className="px-4 py-2 text-xs text-ink2">none in filter</p>
   return <>{servers.map((s, i) => (
     <details key={s.name} data-k={s.name} open={i === 0 || undefined} className="border-t border-line text-xs first:border-t-0">
@@ -330,27 +372,26 @@ function Mcp() {
       </summary>
       <Table head={[["tool"], ["calls/day"], ["calls", true], ["err", true], ["p50", true], ["p95", true]]}>
         {s.tools.map(t => (
-          <tr key={t.tool}>
-            <td className={td}>{t.tool}</td>
+          <tr key={t.tool} data-flag={t.flag?.word}>
+            <td className={td}>{t.tool}{t.flag && <FlagMark f={t.flag} />}</td>
             <td className={td}><BarSpark axis={AXIS} perDay={t.perDay} err={t.e ? t.errDay : null} /></td>
             <Num v={t.n} /><td className={cn(td, num)}><ErrCount e={t.e} nu={t.nu} /></td>
-            <td className={cn(td, num)}>{ms(t.p50)}</td><td className={cn(td, num)}>{ms(t.p95)}</td>
+            <P50 v={t.p50} f={t.flag} /><td className={cn(td, num)}>{ms(t.p95)}</td>
           </tr>))}
       </Table>
     </details>))}</>
 }
 
-function Cli() {
-  const { main, lump } = cli()
+function Cli({ rows: { main, lump } }: { rows: ReturnType<typeof cli> }) {
   return <>
     <Table head={[["program"], ["calls/day"], ["calls", true], ["err", true], ["p50", true], ["p95", true], ["projects", true]]}
       empty={lump.length ? null : undefined}>
       {main.map(o => (
-        <tr key={o.c}>
-          <td className={td}>{o.c}</td>
+        <tr key={o.c} data-flag={o.flag?.word}>
+          <td className={td}>{o.c}{o.flag && <FlagMark f={o.flag} />}</td>
           <td className={td}><BarSpark axis={AXIS} perDay={o.perDay} err={o.e ? o.errDay : null} /></td>
           <Num v={o.n} /><td className={cn(td, num)}><ErrCount e={o.e} nu={o.nu} /></td>
-          <td className={cn(td, num)}>{ms(o.p50)}</td><td className={cn(td, num)}>{ms(o.p95)}</td>
+          <P50 v={o.p50} f={o.flag} /><td className={cn(td, num)}>{ms(o.p95)}</td>
           <td className={cn(td, num, "text-ink3")} title={[...o.proj].join(", ")}>{o.proj.size}</td>
         </tr>))}
     </Table>
@@ -399,8 +440,8 @@ function NoRows({ what, src = "OTEL", from = WHERE.cov.otel }: { what: string; s
 const Sessions = ({ ids }: { ids: Set<string> }) => <td className={cn(td, num, "text-ink3")} title={[...ids].join(", ")}>{ids.size}</td>
 const group = "border-t border-line bg-well px-4 py-1 font-mono text-xs uppercase text-ink2"
 
-function Reliability() {
-  const rs = retries(), cs = connections()
+function Reliability({ cs }: { cs: ReturnType<typeof connections> }) {
+  const rs = retries()
   return <>
     <h3 className={group}>API retries</h3>
     {rs.length ? (
@@ -417,10 +458,10 @@ function Reliability() {
     {cs.length ? (
       <Table head={[["server"], ["attempts/day · failures below"], ["attempts", true], ["failed", true], ["share", true], ["connect p50", true], ["failed in", true]]}>
         {cs.map(o => (
-          <tr key={o.s}>
-            <td className={td}>{o.s}</td>
+          <tr key={o.s} data-flag={o.flag?.word}>
+            <td className={td}>{o.s}{o.flag && <FlagMark f={o.flag} />}</td>
             <td className={td}><BarSpark axis={AXIS} perDay={o.perDay} err={o.f ? o.errDay : null} covFrom={WHERE.cov.otel} lab={["attempts", "failed"]} /></td>
-            <Num v={o.n} /><td className={cn(td, num)}><ErrCount e={o.f} /></td>
+            <Num v={o.n} /><td className={cn(td, num)}><ErrCount e={o.f} /><Was f={o.flag} /></td>
             <td className={cn(td, num)}>{o.f ? <span className="text-problem">{Math.round(o.f / o.n * 100)}%</span> : <span className="text-ink3">0%</span>}</td>
             <td className={cn(td, num)}>{ms(o.p50)}</td><Sessions ids={o.sids} />
           </tr>))}

@@ -284,6 +284,12 @@ CONN_PLANTS = [
                    ("2026-08-27", "connected", 1), ("2026-08-27", "disconnected", 40)]),  # disconnects: never
 ]
 
+# Its token plants: each OTel api_request token count from 08-18 times its
+# factor, set against the store's own 14-day movement (input −11%, output
+# +20%, cache read −0%) so the cards read input +40% (never), output +60%
+# and cache read +80%; the numeral +74% with cache reads shown, +14% hidden.
+TOKEN_PLANTS = {"input_tokens": 1.57, "output_tokens": 1.33, "cache_read_tokens": 1.81}
+
 
 def _plant_flags(conn, sessions):
     """The *flags* store's error plants, each call on one session of its
@@ -302,6 +308,11 @@ def _plant_flags(conn, sessions):
     conn.execute("UPDATE otel_events SET attributes = json_set(attributes, '$.duration_ms',"
                  " json_extract(attributes, '$.duration_ms') * 2) WHERE event_name = 'api_request'"
                  " AND json_extract(attributes, '$.model') = 'claude-opus-5' AND timestamp >= '2026-08-18'")
+    # the token plants, every api_request from 08-18 alike, so the 7-day pair's halves keep their ratio
+    conn.execute("UPDATE otel_events SET attributes = json_set(attributes, "
+                 + ", ".join(f"'$.{k}', CAST(json_extract(attributes, '$.{k}') * {x} AS INTEGER)"
+                             for k, x in TOKEN_PLANTS.items())
+                 + ") WHERE event_name = 'api_request' AND timestamp >= '2026-08-18'")
     rows = []
     for c, p, days in FLAG_PLANTS:
         for day, n, e in days:
@@ -332,7 +343,9 @@ def build_fixture_store(root, backlog=True, breakage=False, flags=False):
     doubles opus-5's api_request durations from 08-18 (slower at 14 days;
     no baseline at 90, its prior window starting before OTEL coverage), then
     CONN_PLANTS (ledger new failures and vault 2.5× failures at 14 days, both
-    with nm-flaky new failures at 28; nm-closes never; no baseline at 90)."""
+    with nm-flaky new failures at 28; nm-closes never; no baseline at 90),
+    then TOKEN_PLANTS (output, cache read and the numeral at 14 days, the
+    numeral not with cache reads hidden; input never; no baseline at 90)."""
     import random
     root = Path(root)
     rnd = random.Random(167)

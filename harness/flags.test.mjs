@@ -69,7 +69,8 @@ const blob = {
   models: [{ d: "2026-08-28", p: "atlas", m: "opus-5", n: 30, t: [1, 1, 1, 1] }],
   lat: [{ d: "2026-08-20", p: "atlas", m: "opus-5", durs: ms(30, 100) }, { d: "2026-08-28", p: "atlas", m: "opus-5", durs: ms(30, 200) }],
   lens: [], sess: [], subd: [], cs: [], hooks: [], retries: [], conn: [], errs: [], sunk: [], med: {},
-  cov: { usage_sessions: 0, src: {}, sessions: 0, span: ["2026-03-01", "2026-08-31"], otel: "2026-04-01", hook: null, excluded: 0 },
+  cov: { usage_sessions: 0, src: {}, sessions: 0, span: ["2026-03-01", "2026-08-31"], src_span: { v1: ["2026-03-01", "2026-03-31"], otel: ["2026-04-01", "2026-08-31"] },
+    otel: "2026-04-01", hook: null, excluded: 0 },
   cats: [{ t: "cli", on: true }, { t: "skill", on: true }, { t: "mcp", on: true }],
 };
 const shell = { days: [], range: ["2026-03-01", "2026-08-31"], chips: ["atlas", "ember"],
@@ -217,4 +218,65 @@ test("B7: a prior window before OTEL coverage silences model latency and MCP fai
     f.applyPreset("all");
     assert.deepEqual(Object.values(connFlags()).filter(Boolean), []);
   } finally { blob.cov.otel = otel; w.initWhere(blob); }
+});
+
+test("B5: tokens flag at ±50% on the card's own figure, the badge reading the card's delta; a zero prior never", () => {
+  assert.deepEqual(w.tokenFlag(1_500_000, 1_000_000), { word: "+50%", now: "1.5M", was: "1.0M" });
+  assert.equal(w.tokenFlag(1_490_000, 1_000_000), null);
+  assert.deepEqual(w.tokenFlag(500_000, 1_000_000), { word: "-50%", now: "500.0k", was: "1.0M" });
+  assert.equal(w.tokenFlag(510_000, 1_000_000), null);
+  assert.equal(w.tokenFlag(1_000_000, 0), null);
+  assert.equal(f.delta(1_000_000, 0), "—");   // and the delta stays "—" (B5 step 4)
+  // thresholds on raw values: +49.6% shows as +50% on the card, yet does not flag
+  assert.equal(w.tokenFlag(1_496_000, 1_000_000), null);
+  assert.equal(w.tokenFlag(1_604_000, 1_000_000).word, "+60%");
+});
+
+// token day rows at 7 days: prior 08-20, current 08-28 — input +40%, output
+// +60%, cache create flat, cache read +80%; the numeral +69% with cache
+// reads shown (1300 → 2200), +33% with them hidden (300 → 400)
+const tokShell = { ...shell, days: [{ d: "2026-08-20", p: "atlas", t: [100, 100, 100, 1000] },
+  { d: "2026-08-28", p: "atlas", t: [140, 160, 100, 1800] }] };
+const tokFlags = () => { const c = w.cards(); return Object.fromEntries([c.numeral, ...c.cards].map(o => [o.label, o.flag])); };
+
+test("B5, B21: the token cards and the numeral carry their flag; the numeral's follows the cache-read toggle", () => {
+  f.init(tokShell);
+  f.applyPreset("7");
+  assert.deepEqual(tokFlags(), { tokens: { word: "+69%", now: "2.2k", was: "1.3k" }, input: null,
+    output: { word: "+60%", now: "160", was: "100" }, "cache create": null,
+    "cache read": { word: "+80%", now: "1.8k", was: "1.0k" }, sessions: null, "tool calls": null, errors: null, subagents: null });
+  f.setHideCR(true);
+  try {
+    const t = tokFlags();
+    assert.equal(t.tokens, null);                     // 300 → 400: +33%
+    assert.equal(t["cache read"].word, "+80%");        // the four token cards unchanged
+    assert.equal(t.output.word, "+60%");
+  } finally { f.setHideCR(false); }
+  f.applyPreset("all");
+  assert.deepEqual(Object.values(tokFlags()).filter(Boolean), []);
+});
+
+test("B7: a token-source boundary in the prior or current window silences tokens only", () => {
+  const src = blob.cov.src_span;
+  const tokens = [{ reason: "prior window crosses a token-source change", signals: ["tokens"] }];
+  f.init(tokShell);
+  f.applyPreset("7");
+  try {
+    blob.cov.src_span = { v1: ["2026-03-01", "2026-08-21"], otel: ["2026-08-22", "2026-08-31"] };   // in the prior
+    assert.deepEqual(w.noBaseline(), tokens);
+    assert.deepEqual(Object.values(tokFlags()).filter(Boolean), []);
+    assert.equal(league().a.word, "2× errors");                       // errors still judged
+    assert.equal(latFlags().models["opus-5"].word, "slower");          // latency too
+    assert.deepEqual(w.cards().cards.find(c => c.label === "output").delta, { direction: "up", pct: 60 });   // the delta stands
+    blob.cov.src_span = { v1: ["2026-03-01", "2026-08-29"], otel: ["2026-08-26", "2026-08-31"] };   // an interleave, in the current
+    assert.deepEqual(w.noBaseline(), tokens);
+    blob.cov.src_span = { otel: ["2026-03-01", "2026-08-31"] };      // one source: the store's own first and last day
+    assert.deepEqual(w.noBaseline(), []);
+    assert.equal(tokFlags().output.word, "+60%");
+    blob.cov.src_span = { v1: ["2026-03-01", "2026-08-16"], otel: ["2026-08-17", "2026-08-31"] };   // both days before the prior
+    assert.deepEqual(w.noBaseline(), []);
+    blob.cov.otel = "2026-08-20";   // both reasons: OTEL's line first, then tokens'
+    blob.cov.src_span = { v1: ["2026-03-01", "2026-08-21"], otel: ["2026-08-22", "2026-08-31"] };
+    assert.deepEqual(w.noBaseline().map(n => n.signals), [["model latency", "MCP failures"], ["tokens"]]);
+  } finally { blob.cov.src_span = src; blob.cov.otel = "2026-04-01"; }
 });

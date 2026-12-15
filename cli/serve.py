@@ -507,6 +507,10 @@ def where_data(conn):
            "span": list(conn.execute(
                f"SELECT MIN({day_sql('at')}), MAX({day_sql('at')})"
                " FROM tok").fetchone()),
+           # each token source's first and last day (ADR-0049 §1, §2)
+           "src_span": {s: [a, b] for s, a, b in conn.execute(
+               f"SELECT src, MIN({day_sql('at')}), MAX({day_sql('at')})"
+               " FROM tok GROUP BY src")},
            "otel": (local_day(one("SELECT MIN(timestamp) FROM otel_events"))
                     if has_otel else ""),
            "hook": min((h["d"] for h in hooks), default=None),

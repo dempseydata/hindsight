@@ -23,9 +23,10 @@ export function Where() {
   const cov = WHERE.cov
   // the category chips scope the league, so the strip reads the same rows
   const [on, setOn] = useState(() => new Set(WHERE.cats.filter(c => c.on).map(c => c.t)))
-  const l = league(on), m = models(), x = mcp(), c = cli(), cs = connections()
+  const l = league(on), m = models(), x = mcp(), c = cli(), cs = connections(), tc = cards()
   // the flagged rows in panel order, as the strip names them, each with its row's own key
   const flagged: Flagged[] = [
+    ...[tc.numeral, ...tc.cards].map(o => ["Tokens per day", o.label, o.flag, o.label] as const),
     ...l.rows.map(o => ["Consumer league", o.c, o.flag, o.k] as const),
     ...m.map(o => ["Models", o.m, o.flag, o.m] as const),
     ...x.flatMap(s => s.tools.map(t => ["MCP servers", `${s.name}/${t.tool}`, t.flag, `${s.name}/${t.tool}`] as const)),
@@ -38,7 +39,7 @@ export function Where() {
       <p id="wcov" className="text-xs text-ink2">
         {`tokens for ${cov.usage_sessions} of ${cov.sessions} synced sessions — ${tcount("otel")} from OTEL api_request, ${tcount("raw") + tcount("compacted") + tcount("v1")} from transcript usage (${["raw", "compacted", "v1"].filter(tcount).map(k => `${k} ${tcount(k)}`).join(", ") || "none"}; output tokens undercounted, ADR-0033; ${cov.span[0] || "—"} → ${cov.span[1] || "—"}; pruned transcripts read unknown, never zero) · OTEL capture from ${cov.otel || "—"} · hooks from ${cov.hook || "—"} · ${cov.excluded} of hindsight's own analysis sessions excluded from everything here`}
       </p>
-      <Header />
+      <Header t={tc} />
       <Insight flagged={flagged} />
       <League l={l} on={on} setOn={setOn} />
       <Panel id="models" icon={Cpu} title="Models"
@@ -101,8 +102,7 @@ function Panel({ id, icon: Icon, title, sub, help, actions, children }: {
 
 // ---------- the header: numeral, token chart, key figures ----------
 
-function Header() {
-  const { numeral, cards: figs } = cards()
+function Header({ t: { numeral, cards: figs } }: { t: ReturnType<typeof cards> }) {
   return (
     // isolate: the chart's scroller stays one stacking context, so the panels
     // below keep their raster when the page is measured at rest (R2)
@@ -130,22 +130,28 @@ function Header() {
 
 type Fig = ReturnType<typeof cards>["numeral"]
 function Figure({ f, big = false }: { f: Fig; big?: boolean }) {
+  // a flag: its word in a caution badge beside the delta, the prior figure beside the current one;
+  // unflagged, the markup is as before flags (no wrapper, attribute or reserved space)
+  const delta = <Delta d={f.delta} cost={f.cost} />
   const head = <span className="flex items-center justify-between gap-2 font-mono text-xs uppercase text-ink2">
-    <span>{f.label}</span><Delta d={f.delta} cost={f.cost} /></span>
+    <span>{f.label}</span>{f.flag ? <span className="flex items-center gap-1.5"><FlagMark f={f.flag} />{delta}</span> : delta}</span>
+  const was = f.flag && <span data-was className="whitespace-nowrap font-mono text-xs text-ink2">was {f.flag.was}</span>
+  const num = "font-mono text-5xl font-semibold leading-none text-ink tabular-nums"
   return big ? (
-    <div data-numeral className="flex w-full flex-col rounded-md border border-line bg-well px-3 py-2">
+    <div data-numeral data-flag={f.flag?.word} className="flex w-full flex-col rounded-md border border-line bg-well px-3 py-2">
       {head}
-      <b className="mt-1 font-mono text-5xl font-semibold leading-none text-ink tabular-nums">{fmt(f.value)}</b>
+      {was ? <span className="mt-1 flex items-baseline gap-1.5"><b className={num}>{fmt(f.value)}</b>{was}</span>
+        : <b className={`mt-1 ${num}`}>{fmt(f.value)}</b>}
       <small className="mt-1 text-xs text-ink2">{S.hideCR ? "input + output + cache create" : "input + output + cache"}</small>
       <Spark days={f.days} vals={f.vals} className="mt-auto h-8" />
     </div>
   ) : (
-    <div data-stat={f.label} className="flex items-center gap-2 rounded-md border border-line bg-well px-2.5 py-1">
-      <span className="flex w-40 shrink-0 flex-col">
+    <div data-stat={f.label} data-flag={f.flag?.word} className="flex items-center gap-2 rounded-md border border-line bg-well px-2.5 py-1">
+      <span className={`flex ${f.flag ? "min-w-40" : "w-40"} shrink-0 flex-col`}>
         {head}
         <span className="flex items-baseline gap-1.5">
           <b className="font-mono text-base font-semibold leading-tight text-ink tabular-nums">{fmt(f.value)}</b>
-          {f.dim && <small className="truncate text-xs text-ink2">{f.dim}</small>}
+          {f.dim && <small className="truncate text-xs text-ink2">{f.dim}</small>}{was}
         </span>
       </span>
       <Spark days={f.days} vals={f.vals} className="h-6" />

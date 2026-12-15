@@ -440,6 +440,10 @@ const LATENCY_14 = ["slowerModels · opus-5 · 9.6s · was 3.8s", "slowerMCP ser
 // and its connection plants (CONN_PLANTS) at 14 days: vault 2 → 5 failed,
 // ledger 0 → 3; nm-flaky 1 → 2 and nm-closes' 40 disconnects never
 const CONN_14 = ["2.5× failuresReliability · vault · 5 · was 2", "new failuresReliability · ledger · 3 · was 0"];
+// and its token plants (TOKEN_PLANTS) at 14 days: output 236.0k → 377.7k, cache
+// read 18.0M → 32.4M, the numeral 19.7M → 34.4M; input +40% never
+const TOKENS_14 = ["+74%Tokens per day · tokens · 34.4M · was 19.7M", "+60%Tokens per day · output · 377.7k · was 236.0k",
+  "+80%Tokens per day · cache read · 32.4M · was 18.0M"];
 // the connection-health table's rows: [server, its flag word or null]
 const connFlags = page => panel(page, "reliability").locator("table").nth(1).locator("tbody tr")
   .evaluateAll(trs => trs.map(tr => [tr.cells[0].firstChild.textContent, tr.dataset.flag ?? null]));
@@ -477,7 +481,7 @@ test("B12, B13, B14: error flags on their league rows in the caution form; near-
   const order = await page.locator("main > *").evaluateAll(els => els.map(e => e.dataset.panel ?? e.getAttribute("aria-label")));
   assert.deepEqual(order.filter(x => ["header", "insight", "league"].includes(x)), ["header", "insight", "league"]);
   const entries = await strip(page).locator("> *").allTextContents();
-  assert.deepEqual(entries, ["2× errorsConsumer league · deploy-check · 20% · was 10%",
+  assert.deepEqual(entries, [...TOKENS_14, "2× errorsConsumer league · deploy-check · 20% · was 10%",
     "new errorsConsumer league · release-notes · 12% · was 0%", ...LATENCY_14, ...CONN_14]);
   assert.deepEqual(errors, []);
   assert.deepEqual(requests.filter(u => !LOOPBACK.has(new URL(u).hostname)), []);
@@ -553,6 +557,51 @@ test("B12, B13, B25: MCP failure flags on their server rows in the caution form,
   await ctx.close();
 });
 
+const tokenCards = page => page.locator("[data-numeral], [data-stat]").evaluateAll(cs => cs.map(c =>
+  [c.dataset.stat ?? "tokens", c.dataset.flag ?? null, c.querySelector("[data-was]")?.textContent ?? null]));
+
+test("B12, B13, B21, B25: token flags on the numeral and cards in the caution form; input plain; the toggle re-judges the numeral", async () => {
+  const { ctx, page } = await open(`${flags.url}/where`);
+  const caution = await role(page, "caution");
+  const heights = p => p.locator("[data-numeral], [data-stat]").evaluateAll(cs => cs.map(c => c.getBoundingClientRect().height));
+  const plain = await open(`${full.url}/where`), before = await heights(plain.page);   // nothing flags on the full store
+  await plain.ctx.close();
+  assert.deepEqual(await tokenCards(page), [["tokens", "+74%", "was 19.7M"], ["input", null, null], ["output", "+60%", "was 236.0k"],
+    ["cache create", null, null], ["cache read", "+80%", "was 18.0M"], ["sessions", null, null], ["tool calls", null, null],
+    ["errors", null, null], ["subagents", null, null]]);
+  // the badge carries the card's own delta, in caution; the prior sits beside the current figure
+  const out = page.locator("[data-stat=output]");
+  assert.equal(await out.locator("[data-delta]").textContent(), "+60%");
+  assert.equal(await out.getByText("+60%", { exact: true }).and(page.locator(":not([data-delta])")).evaluate(el => getComputedStyle(el).color), caution);
+  assert.equal(await out.locator("[data-was]").evaluate(w => w.parentElement.textContent.replace(w.textContent, "").trim()), "377.7k");
+  // B21: hiding cache reads re-judges the numeral (+14%); the four token cards stand
+  await page.getByLabel("hide cache reads").check();
+  assert.deepEqual((await tokenCards(page)).filter(c => c[1]).map(c => c[0]), ["output", "cache read"]);
+  assert.deepEqual(await strip(page).locator("> *").allTextContents(), [...TOKENS_14.slice(1),
+    "2× errorsConsumer league · deploy-check · 20% · was 10%", "new errorsConsumer league · release-notes · 12% · was 0%",
+    ...LATENCY_14, ...CONN_14]);
+  await page.getByLabel("hide cache reads").uncheck();
+  // B25: flagged cards no taller than the full store's unflagged ones
+  assert.deepEqual(await heights(page), before);
+  await ctx.close();
+});
+
+test("B25: unflagged cards keep master's layout: a fixed 160 px figure column, no flag attribute or wrapper", async () => {
+  // nothing flags on the full store; a long dim line (unpaired calls) must clip, not widen the column
+  const route = page => page.route("**/api/where", async r => {
+    const w = structuredClone(where);
+    w.tools.push({ d: shell.range[1], p: "atlas", ty: "cli", c: "git", n: 1, e: 0, nu: 1e15, durs: [] });
+    await r.fulfill({ json: w });
+  });
+  const { ctx, page } = await open(`${full.url}/where`, { route });
+  assert.deepEqual(new Set(await page.locator("[data-stat] > :first-child").evaluateAll(cs => cs.map(c => c.getBoundingClientRect().width))), new Set([160]));
+  assert.equal(await page.locator("[data-flag], [data-was]").count(), 0);
+  // the delta sits in the head row beside its label, the numeral's figure directly in its card
+  assert.deepEqual(new Set(await page.locator("[data-numeral] [data-delta], [data-stat] [data-delta]").evaluateAll(ds => ds.map(d => d.parentElement.childElementCount))), new Set([2]));
+  assert.equal(await page.locator("[data-numeral] > b").count(), 1);
+  await ctx.close();
+});
+
 test("B19: at 90 days model latency reads no baseline (before OTEL coverage) while tool latency is still judged", async () => {
   const { ctx, page } = await open(`${flags.url}/where`, { filter: FILTERS["90"] });
   assert.deepEqual((await tableFlags(page, "models")).filter(r => r[1]), []);
@@ -560,7 +609,9 @@ test("B19: at 90 days model latency reads no baseline (before OTEL coverage) whi
   assert.deepEqual((await tableFlags(page, "cli")).filter(r => r[1]), [["bench", "slower"]]);
   assert.deepEqual(await strip(page).locator("> *").allTextContents(), ["4× errorsConsumer league · nightly-sync · 20% · was 5%",
     "slowerMCP servers · docs/search · 2.4s · was 1.2s", "slowerCLI tools · bench · 2.4s · was 1.2s",
-    "no baselinemodel latency, MCP failures — prior window starts before OTEL coverage"]);
+    "no baselinemodel latency, MCP failures — prior window starts before OTEL coverage",
+    "no baselinetokens — prior window crosses a token-source change"]);
+  assert.equal(await page.locator("[data-numeral][data-flag], [data-stat][data-flag]").count(), 0);
   assert.deepEqual((await connFlags(page)).filter(r => r[1]), []);
   await ctx.close();
 });

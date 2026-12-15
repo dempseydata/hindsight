@@ -8,6 +8,7 @@ Contracts: ADR-0049. #179's ADR takes number 0050.
 
 | Ticket | Status | Commit | Rounds | Suite | Notes |
 | --- | --- | --- | --- | --- | --- |
+| #183 | closed | (this commit) | 1 | 412 tests, 59 s; ui-test 100, 31 s | round 1: unflagged cards keep `w-40` and gain no wrapper (spec: unflagged rows gain nothing), *was N* beside the numeral, three nits; B11 on the real store (read-only): where_data 3.67 s → 3.71–3.77 s, new query 0.062–0.065 s warm, +115 bytes; *full* +81 bytes; finding: real store reads tokens *no baseline* at 7/14/28/90 days (raw source's last day 13 days before the store's last) |
 | #182 | closed | (this commit) | 1 (nits) | 410 tests, 55 s; ui-test 95, 31 s | review clean; nit round: strip label "Reliability" (the panel title, as other entries use), test title, `modelPrior` → `otelPrior`; owed OTEL line now names model latency and MCP failures; floor 512 / 2214; *full* byte-identical |
 | #181 | closed | (this commit) | 1 | 410 tests, 48 s; ui-test 91, 30 s | round 1: *was N* moved beside the current p50 (story 29); zero prior p50 gives no flag; models() null-prototype maps; five nits; floor 512 / 2214; *full* byte-identical; *full* at 28 days flags opus-5 1.91× and sonnet-5 1.88× slower (not a gate) |
 | #180 | closed | (this commit) | 1 (nits) | 410 tests, 52 s; ui-test 82, 27 s | review clean; floor /where on *full* 512 / 2214 (gate 897 / 3223); *full* flags nothing at 7/14/28/90; nit round added the B26 dark-badge test and named the Calls type; screenshots in local-data/180-error-flags-{light,dark}.png |
@@ -36,9 +37,17 @@ Contracts: ADR-0049. #179's ADR takes number 0050.
 - #182: MCP failure plants on atlas sessions, current failures split across 08-20 and 08-27 so the 7-day view stays flat; at 28 days ledger, vault and nm-flaky read *new failures* on the flags store — ADR? no
 - #182: strip entries use the Panel title ("Reliability" for connections), not the inner h3 — ADR? no
 
+- #183: the store's first and last day for ADR-0049 §1 are `cov.span` (the token rows' own span), not the shell's range — ADR? no (follows ADR-0049's Context)
+- #183: a source boundary on the prior window's first day counts as inside — ADR? no
+- #183: the token badge shows delta()'s text ("-55%" with a hyphen) beside the delta; *was N* beside the numeral or card figure — ADR? no
+- #183: token plants are uniform factors on api_request from 08-18 in the flags store; at 28 days cache read (+55%) and the numeral (+51%) also flag there (not a gate) — ADR? no
+- #183: cli/test_substrate.py's where_data comparison drops `src_span` keys, which provenance changes; every other field still compared — ADR? no
+- #183: the B11 timing used the live store (read-only, sqlite `mode=ro`), because local-data/ holds only old-schema backups that where_data can't read — ADR? no
+
 ## Blocked
 
 ## Nits
+- #183: on the real store tokens read *no baseline* in every window until the stray raw-source day ages out (about 13 more days at 14-day windows); ADR-0049's Consequences accepted this case, and ADR-0045 §8's month-of-use review may revisit it.
 - #182: `nm-closes` (the disconnect-only plant) also carries `connected` events; disconnects alone produce no row.
 - #181: with no OTEL capture at all, the no-baseline line still reads "prior window starts before OTEL coverage".
 - #181: a current p50 of 0 ms flags *faster*.

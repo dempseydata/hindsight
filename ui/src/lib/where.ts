@@ -2,7 +2,7 @@
 // behaviour (ticket #171): the stat cards' prior window (ADR-0030 §8), the
 // league's all-time 5-call floor and dual lens (#48), the error groups
 // (ADR-0027), the reliability and hook panels. /api/where is where_data.
-import { DATA, S, addDays, delta, inProj, inWin, priorWin, selDays } from "./filter.ts"
+import { DATA, S, addDays, delta, fmt, inProj, inWin, priorWin, selDays } from "./filter.ts"
 
 type T4 = [number, number, number, number]
 export type Tool = { d: string | null; p: string; ty: string; c: string; n: number; e: number; nu: number; durs: number[]; mt?: string }
@@ -22,7 +22,7 @@ export type WhereData = {
   sunk: { p: string | null; cat: string; pl: string | null; name: string; tok: number }[]
   med: Record<string, { med: number; n: number }>
   cov: { usage_sessions: number; src: Record<string, number>; sessions: number; span: [string | null, string | null]
-    otel: string; hook: string | null; excluded: number }
+    src_span: Record<string, [string | null, string | null]>; otel: string; hook: string | null; excluded: number }
   cats: { t: string; on: boolean }[]
 }
 export let WHERE: WhereData
@@ -51,6 +51,7 @@ const lat = (o: Acc) => { const d = merged(o.durs); return { p50: pct(d, 50), p9
 export const ERR_RATIO = 2, ERR_STEP = 3, ERR_CALLS = 20
 export const LAT_SLOW = 1.5, LAT_FAST = 0.67, LAT_SAMPLES = 30
 export const FAIL_RATIO = 2, FAIL_STEP = 3
+export const TOK_CHANGE = 0.5
 
 // a flag: its word, the current figure and the prior one, ready to render
 export type Flag = { word: string; now: string; was: string }
@@ -84,6 +85,13 @@ export function failureFlag(cur: number, prior: number) {
   if (cur < prior + FAIL_STEP || cur < FAIL_RATIO * prior) return null
   return { word: prior ? `${dec1(cur / prior)}× failures` : "new failures", now: String(cur), was: String(prior) } satisfies Flag
 }
+// tokens: |change| ≥ 50% on a card's own figure, judged raw; the badge reads
+// delta()'s percent as the card shows it. A zero prior is no coverage: no flag
+export function tokenFlag(cur: number, prior: number) {
+  const d = delta(cur, prior)
+  if (d === "—" || Math.abs(cur - prior) < TOK_CHANGE * prior) return null
+  return { word: `${d.direction === "up" ? "+" : "-"}${d.pct}%`, now: fmt(cur), was: fmt(prior) } satisfies Flag
+}
 // the prior window's durations per key, filtered by project as the panel is
 type Durs = { d: string | null; p: string | null; durs: number[] }
 function priorDurs<R extends Durs>(rows: R[], pw: ((d: string) => boolean) | null, key: (r: R) => string | null) {
@@ -106,10 +114,18 @@ export function noBaseline() {
     : !priorWin(first) ? "prior window starts before the first synced day" : null
   if (reason) return [{ reason, signals: SIGNALS }]
   // model latency and MCP failures are OTEL-fed; tool latency and errors come from transcripts
-  return otelPrior() ? [] : [{ reason: "prior window starts before OTEL coverage", signals: ["model latency", "MCP failures"] }]
+  return [...otelPrior() ? [] : [{ reason: "prior window starts before OTEL coverage", signals: ["model latency", "MCP failures"] }],
+    ...sourceChange() ? [{ reason: "prior window crosses a token-source change", signals: ["tokens"] }] : []]
 }
 // the prior window for an OTEL-fed signal: none if it starts before OTEL capture
 const otelPrior = () => priorWin(DATA.range[0]) && priorWin(WHERE.cov.otel)
+// a token-source boundary in the prior or current window (ADR-0049 §1): a
+// source's first day after the token rows' first, or its last before their last
+function sourceChange() {
+  const [first, last] = WHERE.cov.span, pw = priorWin(DATA.range[0])
+  return !!pw && Object.values(WHERE.cov.src_span).some(([a, b]) =>
+    [a && first && a > first ? a : null, b && last && b < last ? b : null].some(d => d && (pw(d) || inWin(d))))
+}
 
 // the spark system: one shared 30-calendar-day axis, own peak per spark
 // (empty db: no anchor day, no axis)
@@ -168,14 +184,16 @@ export function cards() {
   // never in the prior window (ADR-0030 §8)
   const sum = (win: (d: string) => boolean, undated: boolean) => Object.entries(by).reduce((a, [d, v]) =>
     (d ? win(d) : undated) ? a.map((x, k) => x + v[k]) : a, Array(10).fill(0) as number[])
-  const t = sum(inWin, true), prev = pw && sum(pw, false)
+  const t = sum(inWin, true), prev = pw && sum(pw, false), judged = !sourceChange()
   // #36: unpaired calls are unknown, not ok — named, never added to errors;
   // #13: the share of the view's tokens subagents spent
   const all = val4(t)
   const dim: Record<number, string> = { 6: t[8] ? `+${t[8]} unknown` : "", 7: `${all ? Math.round(t[9] / all * 100) : 0}% of tokens` }
-  const card = (label: string, f: (v: number[]) => number, cost: boolean, k = -1) => ({
+  // a token card (the numeral, k 0–3) judges its own figure (ADR-0045 §3)
+  const card = (label: string, f: (v: number[]) => number, cost: boolean, k = -1, tok = k < 4) => ({
     label, value: f(t), delta: delta(f(t), prev ? f(prev) : null), cost, dim: dim[k] ?? "",
     days, vals: days.map(d => first && d < first ? null : by[d] ? f(by[d]) : 0),
+    flag: tok && prev && judged ? tokenFlag(f(t), f(prev)) : null,
   })
   // the display numeral: every token the window spent, under the cache-read toggle
   return { numeral: card("tokens", val4, true), cards: CARDS.map(([label, k, cost]) => card(label, v => v[k], cost, k)) }

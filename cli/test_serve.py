@@ -440,6 +440,13 @@ class TokenSourceTest(unittest.TestCase):
         self.assertTrue(all("src" not in r for r in self.w["sess"]))   # page never reads it
         self.assertEqual(self.w["cov"]["src"], {"otel": 2, "raw": 1, "v1": 2})
 
+    def test_each_token_source_carries_its_span(self):
+        """#183 (B10, ADR-0049 §2): a store whose token source changes carries
+        each source's first and last day beside the store's span."""
+        self.assertEqual(self.w["cov"]["src_span"], {"otel": ["2026-08-02", "2026-08-05"],
+                                                     "raw": ["2026-08-03", "2026-08-06"],
+                                                     "v1": ["2026-08-01", "2026-08-04"]})
+
     def test_token_rows_built_once_per_request(self):
         """#175: the OTel token rows are built once per handler, not once per
         query that reads them (5 times in where_data cost 3.4 s on a real store)."""
@@ -894,6 +901,9 @@ class ServerTest(unittest.TestCase):
         self.assertEqual(w["cov"]["excluded"], 1)
         self.assertEqual(w["cov"]["usage_sessions"], 4)
         self.assertEqual(w["cov"]["hook"], "2026-08-04")
+        # #183 (B10): each token source's span; u1's api_request is OTel's one day
+        self.assertEqual(w["cov"]["src_span"], {"otel": ["2026-08-03", "2026-08-03"],
+                                                "v1": ["2026-08-01", "2026-08-06"]})
 
     def test_where_data_reliability(self):
         """#14: retries and MCP connection health at event grain — day and
@@ -1136,11 +1146,31 @@ class GuardsTest(unittest.TestCase):
                         self.assertEqual(json.loads(body)["range"], [None, None])
                     if view == "api/where":
                         self.assertEqual(json.loads(body)["tools"], [])
+                        self.assertEqual(json.loads(body)["cov"]["src_span"], {})   # B10: no sources
                     if view == "api/how":   # the page: "No project declares a process"
                         self.assertEqual(json.loads(body), {"projects": [], "project": None, "unknown": None})
             finally:
                 server.shutdown()
                 server.server_close()
+
+    def test_one_token_source_reads_its_span(self):
+        """#183 (B10, ADR-0049 §2): one token source carries one span, the
+        store's own, so no boundary falls inside any window."""
+        with tempfile.TemporaryDirectory() as tmp:
+            conn = analyze.init_db(Path(tmp) / "one.db")
+            conn.execute("INSERT INTO sessions (id, project, transcript_path, date, status)"
+                         " VALUES ('s1', 'big', 'x', '2026-08-01', 'done')")
+            conn.executemany("INSERT INTO usage (session_id, message_id, at, input_tokens, output_tokens,"
+                             " cache_creation_input_tokens, cache_read_input_tokens, provenance)"
+                             " VALUES ('s1', ?, ?, 1, 1, 1, 1, 'raw')",
+                             [("m1", "2026-08-01T10:00:00Z"), ("m2", "2026-08-04T10:00:00Z")])
+            conn.commit()
+            conn.close()
+            conn = serve.open_db(Path(tmp) / "one.db")
+            cov = serve.where_data(conn)["cov"]
+            conn.close()
+        self.assertEqual(cov["src_span"], {"raw": ["2026-08-01", "2026-08-04"]})
+        self.assertEqual(cov["span"], ["2026-08-01", "2026-08-04"])
 
     def test_db_missing_guard(self):
         with tempfile.TemporaryDirectory() as tmp:

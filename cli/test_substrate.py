@@ -987,9 +987,10 @@ class DeriverTest(DbHelpers, unittest.TestCase):
             pages = lambda: [json.dumps(serve.where_data(conn)),  # noqa: E731
                              json.dumps(serve.what_data(conn)),
                              json.dumps(serve.how_json(conn, "proj-a", self.base / "repos"))]
-            # the token source count behind Where's coverage line is the one thing
-            # usage provenance may change (#90): every number else is equal
-            label = lambda ps: [re.sub(r'"src": \{[^}]*\}', "", p) for p in ps]  # noqa: E731
+            # the token source count behind Where's coverage line, and each source's
+            # span (#183), are the one thing usage provenance may change (#90):
+            # every number else is equal
+            label = lambda ps: [re.sub(r'"src(_span)?": \{[^}]*\}', "", p) for p in ps]  # noqa: E731
             mixed = pages()
             conn.execute("UPDATE tool_events SET provenance='v1'")
             conn.execute("UPDATE usage SET provenance='v1'")

@@ -1,7 +1,7 @@
 """The synthetic fixture store (ticket #167): built by test_helpers, served
 through make_server, it holds what restyle-scenarios.md's Test data
 requirements list. Asserted at the HTTP boundary, on the pages and the
-blobs they embed."""
+JSON the bundle renders."""
 import http.client
 import json
 import sqlite3
@@ -50,10 +50,9 @@ class FixtureStoreTest(unittest.TestCase):
     def setUpClass(cls):
         cls.tmp = tempfile.TemporaryDirectory()
         cls.s = Served(*build_fixture_store(Path(cls.tmp.name)))
-        cls.where_page = cls.s.get("/where")[1]
-        cls.data = blob(cls.where_page, "DATA")
+        cls.data = json.loads(cls.s.get("/api/shell")[1])
         cls.what = json.loads(cls.s.get("/api/what")[1])
-        cls.where = blob(cls.where_page, "WHERE")
+        cls.where = json.loads(cls.s.get("/api/where")[1])
 
     @classmethod
     def tearDownClass(cls):
@@ -79,7 +78,8 @@ class FixtureStoreTest(unittest.TestCase):
         self.assertGreater(min(pending), "2026-08-27")
 
     def test_the_default_store_has_no_open_breakage(self):
-        self.assertNotIn('<div class="breakage', self.where_page)
+        self.assertEqual(self.data["breakage"], [])
+        self.assertNotIn('<div class="breakage', self.s.get("/how")[1])
 
     def test_synced_range_gives_the_90_day_window_a_whole_prior_window(self):
         first, last = self.data["range"]
@@ -168,7 +168,7 @@ class OtherStoresTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             s = Served(*build_fixture_store(Path(tmp), breakage=True))
             try:
-                page = s.get("/where")[1]
+                page = s.get("/how")[1]
             finally:
                 s.close()
         self.assertIn('<div class="breakage problem">', page)
@@ -180,6 +180,7 @@ class OtherStoresTest(unittest.TestCase):
             try:
                 for path in ("/what", "/where", "/how"):
                     self.assertEqual(s.get(path)[0], 200, path)
-                self.assertIn("synced through never", s.get("/where")[1])
+                self.assertIn("synced through never", s.get("/how")[1])
+                self.assertIsNone(json.loads(s.get("/api/shell")[1])["synced"])
             finally:
                 s.close()

@@ -11,7 +11,8 @@ Contracts: ADR-0047.
 | #167 | closed (operator accepted the S1 miss) | 3f5302e | 2 | 391 tests, 67 s | S1 calibration on the real store missed ADR-0029 (What 754/4753 vs 697/4468; Where 897/7787 vs 869/6354; How 303 vs 314); gates are fixture baselines per ADR-0047 §1 |
 | #168 | closed | bf7e830 | 1 | 409 tests, 64 s | security-preflight Part 1 clean (npm audit 0); licence step adds CSS-only packages |
 | #169 | closed | 3f61ddf | 1 (nits) | 416 tests, 56 s; ui-test 16 | review clean; nit round fixed the blank page when /api/shell fails and the finder's scroll |
-| #170 | closed | (this commit) | 2 | 414 tests, 51 s; ui-test 33 | floor 527 / 7 rows / 1787 (baseline 754 / 2 / 2395); deltas equal; round 1 put the sparks on Recharts (#132), restored the blob-escape test and the page description; round 2 added chart.tsx to LICENSE |
+| #170 | closed | 778cab7 | 2 | 414 tests, 51 s; ui-test 33 | floor 527 / 7 rows / 1787 (baseline 754 / 2 / 2395); deltas equal; round 1 put the sparks on Recharts (#132), restored the blob-escape test and the page description; round 2 added chart.tsx to LICENSE |
+| #171 | closed | (this commit) | 1 | 404 tests, 47–52 s; ui-test 53 | floor league 512 / page 2214 (gate 897 / 3223); deltas equal; 91-element inventory complete; fix round added the tail-note test, fixed S2's font race and the inherited-key blank page. One unittest run in 12 errored, during the fixer's concurrent harness run, and did not recur; cause unconfirmed |
 
 ## Owed
 - #169: S4 compares the breakage banner: build the store with `build_fixture_store(..., breakage=True)`; the measured `full` store has none, by design.
@@ -42,6 +43,10 @@ Contracts: ADR-0047.
 - #170: backlog counts pending sessions under the project filter, not the window (ADR-0045 §1); flagged form sits on the header panel; display numeral is the sessions figure — ADR? no
 - #170: onset is a dashed rule; the now marker is an accent rule plus badge; heat ramp is --s1 at four opacities; new `--hatch-fill` derived from --hatch — ADR? no
 - #170: shell takes a per-view page description beside the synced line; /app/what kept until #173 — ADR? no
+- #171: display numeral is total tokens (honours hide-cache-reads), with the token-card delta rule; ADR-0046 §3 names no figure — ADR? no
+- #171: the reliability panel stays between sunk cost and hooks, where it shipped; §9b omits it, and #126 keeps it — ADR? yes (amends §9b's list)
+- #171: category-chip defaults move into where_data as `cats`; key figures are a 2×4 grid; hide-cache-reads sits in Where's header panel — ADR? no
+- #171: chrome.js removed with Where (old How never loaded it); blob-escape coverage moved to /how — ADR? no
 
 ## Blocked
 
@@ -53,3 +58,7 @@ Contracts: ADR-0047.
 - #168: app_file walks cli/app/ on every request; fine at this size.
 - #169: button.tsx is unused; ui/ has no type-check step (TypeScript not installed); harness/README.md doesn't list the two newest UI tests.
 - #170: --hatch-fill is untested by the contract test, and there are two hatch implementations; a selected non-zero day gets the accent rule but no tint (W13); the Where-anchor UI test has a weak branch.
+- #171: pre-coverage bar hatching is checked only on mocked JSON, because the fixture's capture starts before the 30-day axis; the store is frozen under the baselines, so it was left as is.
+- #171: the league row's `o.mcp` map is still a plain object, so an MCP tool named `__proto__` loses its count there (no blank page).
+- #171: no React error boundary; a render throw leaves a blank page.
+- #171: one unexplained unittest error in 12 runs (ResourceWarning: unclosed file printed alongside); watch for recurrence.

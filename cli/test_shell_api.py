@@ -12,7 +12,7 @@ import time
 import unittest
 from pathlib import Path
 
-from test_fixture_store import Served, blob
+from test_fixture_store import Served
 from test_helpers import build_empty_store, build_fixture_store
 
 
@@ -24,7 +24,7 @@ class ShellApiTest(unittest.TestCase):
         status, body = cls.s.get("/api/shell")
         assert status == 200, status
         cls.shell = json.loads(body)
-        cls.what = cls.s.get("/where")[1]   # the old header, as /where still renders it
+        cls.how = cls.s.get("/how")[1]   # the old banner, as How still renders it
 
     @classmethod
     def tearDownClass(cls):
@@ -45,28 +45,22 @@ class ShellApiTest(unittest.TestCase):
         self.assertEqual((status, ctype), (200, "application/json"))
 
     def test_matches_the_old_header_values(self):
-        """S4: chips in token order, hidden, tail, synced-through, range,
-        session count and the per-day data match what the old HTML shows."""
-        page = self.what
-        chips = re.findall(r'<button data-p="([^"]+)"', page)
-        hidden = re.findall(r'<button data-p="([^"]+)" data-hidden>', page)
-        tail = int(re.search(r'<p class="note">(\d+) projects have no chip', page)[1])
-        synced, sessions = re.search(r"synced through (\S+) · (\d+) sessions", page).groups()
-        self.assertEqual(self.shell["chips"], chips)
-        self.assertEqual(self.shell["hidden"], hidden)
+        """S4: chips in token order, hidden, tail, synced-through, range and
+        session count, as the old Where's header showed them on this store
+        before it cut over (#171; the old page's figures, frozen here)."""
+        self.assertEqual(self.shell["chips"], ["atlas", "beacon", "cobalt", "ember", "fjord", "delta"])
         self.assertEqual(self.shell["hidden"], ["ember"])   # the fixture's gone folder (S6)
-        self.assertEqual(self.shell["tail"], tail)
-        self.assertEqual(self.shell["synced"], synced)
-        self.assertEqual(self.shell["sessions"], int(sessions))
-        data = blob(page, "DATA")   # what the old chrome.js computes over
-        self.assertEqual(self.shell["range"], data["range"])
-        self.assertEqual(self.shell["days"], data["days"])
+        self.assertEqual(self.shell["tail"], 2)
+        self.assertEqual(self.shell["synced"], "2026-08-31")
+        self.assertEqual(self.shell["sessions"], 365)
+        self.assertEqual(self.shell["range"], ["2026-03-01", "2026-08-31"])
+        self.assertIn("synced through 2026-08-31", self.how)
 
     def test_carries_the_breakage_banner_as_data(self):
         """S4 (owed from #167): the banner's id, tier, heading and text, the
         same words the old banner shows."""
         old = re.findall(r'<div class="breakage (\w+)">.*?<b>(.*?)</b> (.*?) <code>analyze\.py'
-                         r' acknowledge-breakage (\d+)</code>', self.what)
+                         r' acknowledge-breakage (\d+)</code>', self.how)
         self.assertEqual(len(old), 1)
         self.assertEqual([(b["tier"], b["heading"], b["text"], str(b["id"])) for b in self.shell["breakage"]],
                          [(t, html.unescape(h), html.unescape(x), i) for t, h, x, i in old])

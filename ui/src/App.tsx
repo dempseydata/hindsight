@@ -5,16 +5,16 @@ import { cn } from "@/lib/utils"
 import { DATA, S, applyPreset, choose, snapshot, subscribe, toggleChip, toggleReveal } from "@/lib/filter"
 import { trivialCount } from "@/lib/what"
 import { What } from "@/views/What"
+import { Where } from "@/views/Where"
 
 const VIEWS = [["what", List], ["where", ChartPie], ["how", Route]] as const
 // the view, picked from the pathname (ADR-0047 §3); "app" is the bare shell
 export const VIEW = location.pathname.split("/").filter(Boolean).at(-1) ?? "app"
-// each view's page description, beside the synced line; Where and How
-// carry theirs over when they cut over (#171, #172)
-const DESC: Partial<Record<string, string>> = {
-  what: "token usage per session from OTel, else the transcript's — days without data render as gaps;"
-    + " pruned transcripts read unknown, never zero",
-}
+// each view's page description, beside the synced line, as the old page
+// header carried it; How carries its own over when it cuts over (#172)
+const OLD_DESC = "token usage per session from OTel, else the transcript's — days without data render as gaps;"
+  + " pruned transcripts read unknown, never zero"
+const DESC: Partial<Record<string, string>> = { what: OLD_DESC, where: OLD_DESC }
 const seg = "rounded-md px-2 py-1 hover:text-bar-ink aria-pressed:bg-accent aria-pressed:text-on-accent"
 
 // The top-bar shell (ADR-0046 §2). How shows only the brand, the view tabs
@@ -54,6 +54,7 @@ export function App() {
         ))}
         {filters && <FilterStrip shown={shown} />}
         {VIEW === "what" && <What />}
+        {VIEW === "where" && <Where />}
       </main>
     </>
   )

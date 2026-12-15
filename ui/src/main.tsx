@@ -5,6 +5,7 @@ import "@fontsource-variable/jetbrains-mono"
 import "./index.css"
 import { App, VIEW } from "./App"
 import { initWhat, type Row } from "./lib/what"
+import { initWhere, type WhereData } from "./lib/where"
 import { init, type Shell } from "./lib/filter"
 
 // The filter state is restored from the shell's JSON before the first
@@ -16,9 +17,12 @@ const get = (url: string) => fetch(url).then(r => {
 })
 // a failure names what failed: the shell, or the view's own JSON
 const load = (url: string, what: string) => get(url).catch(e => { throw Object.assign(e, { what }) })
-Promise.all([load("/api/shell", "the shell"), VIEW === "what" ? load("/api/what", "What's sessions") : null]).then(([data, rows]: [Shell, Row[] | null]) => {
+const own = VIEW === "what" ? load("/api/what", "What's sessions")
+  : VIEW === "where" ? load("/api/where", "Where's data") : null
+Promise.all([load("/api/shell", "the shell"), own]).then(([data, rows]: [Shell, Row[] | WhereData | null]) => {
   init(data)
-  if (rows) initWhat(rows)
+  if (VIEW === "what") initWhat(rows as Row[])
+  if (VIEW === "where") initWhere(rows as WhereData)
   root.render(
     <StrictMode>
       <App />

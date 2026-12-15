@@ -14,30 +14,25 @@ Every day bucket is the operator's local day, converted at read time from
 the stored UTC timestamp (ADR-0014) — `day_sql()` in SQL, `local_day()` in
 Python, both from analyze.py so the two can never drift.
 
-One shell for all three views (ADR-0029 §1, #52): top bar, nav row, page
-header, page body (where and how; What is the bundle's). Filter chrome (where): project chips that
-filter, never switch, heading the page body; window presets 7/14/28/90/all, default 14, anchored to the
-last-synced day, and a hide-cache-reads toggle, in the page header's
-actions slot; and a `#chart` mount in the first card whose visual is the view's own (ADR-0028) — the
-stacked per-day token chart on where — calendar-continuous,
-scrollable, newest at right. A click on a day toggles it in a selection
-set, shift-click adds a range from the last-clicked day; the set, when
-non-empty, is the window. Views mount by registering a re-render
-callback via `hs.onFilter(fn)` in page JS.
+The bundle's shell (ADR-0046 §2) carries the filter chrome client-side:
+project chips, window presets anchored to the last-synced day, the day-set
+selection, kept in sessionStorage (CONTEXT.md, Filter state). The old shell
+(top bar, nav row, page header, page body; ADR-0029 §1) is How's alone.
 
 What-view (ticket #45, restyled in the bundle by #170): /what serves the
 bundle's index.html and /api/what serves what_data, the cross-project
 session ledger the bundle renders (ui/src/views/What.tsx). The server
 assembles no What HTML.
 
-Where-view (ticket #48): the panel dashboard — tiles, consumer league
-(dual lens: session-lens hands a consumer every session it appeared in,
-message-lens only the API responses that invoked it, joined on message_id
-alone per #42; category chips scope the league, mcp+cli+skill on by
-default per #55), models + latency, MCP servers, CLI tools, sunk-cost
-ledger, hook activity. Sparks share one 30-calendar-day axis; errors/day
-render beneath calls; OTEL-fed sparks shade the pre-coverage region.
-Pricing/cost columns are never rendered (ADR-0003).
+Where-view (ticket #48, restyled in the bundle by #171): /where serves the
+bundle's index.html and /api/where serves where_data, which the bundle
+renders (ui/src/views/Where.tsx) as the panel dashboard — stat cards,
+consumer league (dual lens: session-lens hands a consumer every session it
+appeared in, message-lens only the API responses that invoked it, joined on
+message_id alone per #42; category chips scope the league, mcp+cli+skill on
+by default per #55, carried as `cats`), models + latency, MCP servers, CLI
+tools, sunk-cost ledger, reliability, hook activity. Pricing/cost columns
+are never rendered (ADR-0003).
 
 How-view (ticket #65, ADR-0010/0011/0012): one declaring project at a time
 (`?p=`; the selector lists projects whose resolved declaration is not
@@ -545,7 +540,13 @@ def where_data(conn):
     return {"tools": tools, "lens": lens, "sess": sess, "subd": subd, "cs": cons_sess,
             "models": models, "lat": lat_rows, "hooks": hooks,
             "retries": retries, "conn": mcp_conn, "errs": errs,
-            "sunk": sunk, "med": medians, "cov": cov}
+            "sunk": sunk, "med": medians, "cov": cov, "cats": LEAGUE_CATS}
+
+
+# #55: the league's category chips in order, and their defaults — shell and
+# builtin (ubiquitous, unprunable) start off so the deliberate adds read first
+LEAGUE_CATS = [{"t": t, "on": t not in ("shell", "builtin")}
+               for t in ("mcp", "cli", "skill", "shell", "builtin")]
 
 
 _ERR_HEADER = re.compile(r"^(### Error|Exit code \d+)$")
@@ -761,18 +762,12 @@ def how_html(conn, project, projects_dir):
             f'<section id="how"><aside>{_aside(d)}</aside><div>{body}</div></section>')
 
 VIEWS = ("what", "where", "how")   # the nav's links
-OLD_VIEWS = ("where", "how")   # still assembled here; What is the bundle's (#170)
+OLD_VIEWS = ("how",)   # still assembled here; What and Where are the bundle's (#170, #171)
 
 
 def _asset(name):
     """Read a cli/assets file per request — the tokens.css seam (ticket #80)."""
     return (ASSETS / name).read_text()
-
-
-def _blob(obj):
-    """JSON safe to embed in a <script> tag: model text can hold "</script>"
-    or "<!--", so every "<" goes out as its JSON escape."""
-    return json.dumps(obj).replace("<", "\\u003c")
 
 
 def _icon(name, fallback=""):
@@ -781,95 +776,41 @@ def _icon(name, fallback=""):
     return f'<span data-icon="{name}" aria-hidden="true">{fallback}</span>'
 
 
-def _help(pid, note):
-    """A card's help `?` and its popover (ADR-0029 §2, ADR-0030 §4): the
-    platform popover, so open, Esc and click-outside need no script. `note`
-    is trusted markup; a note a view fills by id keeps its id inside it."""
-    return (f'<button class="o-help" popovertarget="{pid}" aria-label="help">'
-            f'{_icon("help-circle", "?")}</button><div class="o-pop" id="{pid}" popover>{note}</div>')
-
-
 NAV_GLYPH = {"what": "list", "where": "chart-pie", "how": "route"}
-# the header visual's card per view: glyph and title (ADR-0029 §1)
-VISUAL = {"where": ("chart-bar", "Tokens per day")}
 
 
 def _nav(view):
     """The nav row, current view marked. Hrefs stay exactly /what /where /how
-    inside <header> (ADR-0030 §1): chrome.js finds the how link by
-    `header nav a[href^="/how"]`."""
+    inside <header> (ADR-0030 §1)."""
     return "".join(f'<a href="/{v}"{" aria-current=page" if v == view else ""}>'
                    f"{_icon(NAV_GLYPH[v])}{v}</a>" for v in VIEWS)
 
 
 def render(view, conn, query="", projects_dir=DEFAULT_PROJECTS_DIR):
-    """One shell for every view (ADR-0029 §1, #52): top bar, nav row, page
-    header (pretitle, title, description, actions slot), then the page body
-    — banners, the chip row, and on what/where the header visual card."""
-    head_js, view_css, tail = _asset("icons.js"), _asset(f"{view}.css"), ""
-    if view == "how":
-        project = parse_qs(query).get("p", [""])[0]
-        synced = synced_through(conn)
-        pretitle = f"synced through {synced or 'never'}"
-        desc = ("the process actually followed, per project: a status over phase runs"
-                " beside the stated process — no order rules, no verdicts (ADR-0010)")
-        actions = '<div class="o-actions"></div>'
-        # how_html opens with the project selector: the page body's chip row
-        body = how_html(conn, project, projects_dir)
-        head_js += _asset("how.js")
-    else:
-        data = header_data(conn)
-        pretitle = f'synced through {data["synced"] or "never"} · {data["sessions"]} sessions'
-        desc = ("token usage per session from OTel, else the transcript's — days without"
-                " data render as gaps;"
-                " pruned transcripts read unknown, never zero")
-        actions = ('<div class="o-actions" id="ctl">window:'
-                   + "".join(f' <button data-w="{w}">{w}</button>'
-                             for w in ("7", "14", "28", "90", "all"))
-                   + ' <button id="tclear">clear</button>'
-                   ' <label><input type="checkbox" id="hidecr"> hide cache reads</label></div>')
-        hidden = set(data["hidden"])
-        chips = "".join(
-            f'<button data-p="{html.escape(p)}"'
-            f'{" data-hidden" if p in hidden else ""}>{html.escape(p)}</button>'
-            for p in data["chips"])
-        hidden_note = (f' · {len(hidden)} hidden — workspace folder gone at the last'
-                       f' analysis run (ADR-0009): <button id="reveal"'
-                       f' aria-pressed="false">show hidden ({len(hidden)})</button>'
-                       if hidden else "")
-        glyph, title = VISUAL[view]
-        # where's coverage line stays visible after the chips (ADR-0030 §4)
-        wcov = '<p class="note" id="wcov"></p>'
-        blob = where_data(conn)
-        body = (f'<div id="chips">{chips}</div>'
-                f'<p class="note">{data["tail"]} projects have no chip (scratch dirs, probes,'
-                f" low volume) — their data is still counted; chips filter, never switch."
-                f"{hidden_note}</p>{wcov}"
-                f'<div class="o-card"><div class="o-card-head"><div>'
-                f'<h2 class="o-card-title">{_icon(glyph)}{title}</h2>'
-                '<p class="o-card-sub">click a day to filter to it, more days to add them,'
-                " shift-click for a range, a selected day again to remove it — a preset or"
-                " clear empties the selection</p></div></div>"
-                '<div class="o-card-body"><div id="chart"></div></div></div>'
-                + _asset(f"{view}.html"))
-        tail = (f"<script>const DATA = {_blob(data)};{_asset('chrome.js')}"
-                f"const {view.upper()} = {_blob(blob)};{_asset(f'{view}.js')}</script>")
+    """The old shell, now How's alone (ADR-0029 §1, #52): top bar, nav row,
+    page header (pretitle, title, description, empty actions slot), then the
+    page body — banners, then the project selector as the chip row."""
+    project = parse_qs(query).get("p", [""])[0]
+    synced = synced_through(conn)
+    desc = ("the process actually followed, per project: a status over phase runs"
+            " beside the stated process — no order rules, no verdicts (ADR-0010)")
+    body = how_html(conn, project, projects_dir)
     return f"""<!doctype html><html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>hindsight · {view}</title>
 <link rel="icon" href="data:,">
-<script>{_asset("theme.js")}{head_js}</script>
-<style>{TOKENS_CSS.read_text()}{_asset("chrome.css")}{view_css}</style></head><body>
+<script>{_asset("theme.js")}{_asset("icons.js")}{_asset("how.js")}</script>
+<style>{TOKENS_CSS.read_text()}{_asset("chrome.css")}{_asset("how.css")}</style></head><body>
 <header>
 <div class="o-topbar"><div class="o-container"><b class="o-brand">hindsight</b><button id="theme"></button></div></div>
 <nav class="o-navrow"><div class="o-container">{_nav(view)}</div></nav>
 </header>
 <div class="o-page-head"><div class="o-container"><div>
-<div class="o-pretitle">{pretitle}</div>
+<div class="o-pretitle">synced through {synced or 'never'}</div>
 <h1 class="o-page-title">{view.capitalize()}</h1>
-<p class="o-page-desc">{desc}</p></div>{actions}</div></div>
+<p class="o-page-desc">{desc}</p></div><div class="o-actions"></div></div></div>
 <main class="o-page-body"><div class="o-container">{breakage_banner(conn)}{body}</div></main>
-{tail}</body></html>"""
+</body></html>"""
 
 
 def app_file(rel):
@@ -891,10 +832,10 @@ def app_file(rel):
 
 
 # Routes the bundle answers, and its JSON (ADR-0047 §3). /app/<view> is a
-# view's preview before it cuts over; /what has cut over (#170).
-BUNDLE_VIEWS = ("/what", "/app/what")
+# view's preview before it cuts over; /what (#170) and /where (#171) have.
+BUNDLE_VIEWS = ("/what", "/app/what", "/where", "/app/where")
 API = {"/api/shell": lambda conn: {**header_data(conn), "breakage": breakage_rows(conn)},
-       "/api/what": what_data}
+       "/api/what": what_data, "/api/where": where_data}
 
 
 def make_server(port, db_path, projects_dir=DEFAULT_PROJECTS_DIR):

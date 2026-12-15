@@ -409,24 +409,6 @@ class TokenSourceTest(unittest.TestCase):
         self.assertEqual(days["2026-08-02", "small"], [1, 2, 4, 3])
         self.assertNotIn(("2026-08-03", "small"), days)   # s3's usage day, not OTel's
 
-    def test_where_view_labels_transcript_tokens_and_the_undercount(self):
-        page = serve.render("where", self.conn)
-        [line] = [ln for ln in page.splitlines()
-                  if ln.startswith('document.getElementById("wcov")')]
-        self.assertIn("from transcript usage", line)
-        self.assertIn("output tokens undercounted", line)
-        [hnote] = [ln for ln in page.splitlines()
-                   if ln.startswith('document.getElementById("hnote")')]
-        self.assertIn("hook_execution_complete", hnote)
-        [mnote] = [ln for ln in page.splitlines()
-                   if ln.startswith('document.getElementById("mnote")')]
-        self.assertIn("from OTEL api_request where OTEL saw the session, else from transcript"
-                      " usage", mnote)
-        self.assertNotIn("transcript scan (full span)", mnote)
-        [snote] = [ln for ln in page.splitlines()
-                   if ln.startswith('document.getElementById("snote")')]
-        self.assertNotIn("first usage row", snote)
-
 
 class ServerTest(unittest.TestCase):
     @classmethod
@@ -511,14 +493,16 @@ class ServerTest(unittest.TestCase):
         self.assertEqual(r.getheader("Location"), "/what")
 
     def test_views_render_chrome(self):
-        for view in ("where",):   # What's shell is the bundle's (/api/shell, #169)
-            r, body = self.get(f"/{view}")
-            self.assertEqual(r.status, 200)
-            self.assertIn("--o-bg", body)            # tokens.css inlined
-            self.assertIn('data-p="big"', body)      # chip
-            self.assertIn('data-p="pruned"', body)   # session-leg chip
-            self.assertNotIn("-private-tmp-scratch</button>", body)
-            self.assertIn("synced through 2026-08-06", body)
+        """The chips (the session-leg one included, never a scratch path)
+        and the synced line are the shell's JSON since What and Where cut
+        over (#169, #171); How's old page still inlines the tokens."""
+        shell = json.loads(self.get("/api/shell")[1])
+        self.assertEqual(shell["chips"], ["big", "small", "pruned"])
+        self.assertEqual(shell["synced"], "2026-08-06")
+        r, body = self.get("/how")
+        self.assertEqual(r.status, 200)
+        self.assertIn("--o-bg", body)            # tokens.css inlined
+        self.assertIn("synced through 2026-08-06", body)
 
     def test_theme_toggle_in_shared_chrome(self):
         """#83 (ADR-0017): three-state theme pin — the toggle button and the
@@ -661,7 +645,7 @@ class ServerTest(unittest.TestCase):
         self.assertIn("write notes.md ×1", body)   # under the former root
         _, body = self.get("/how?p=small")
         self.assertNotIn("formerly", body)
-        for view in ("what", "where"):
+        for view in ("what", "where", "api/what", "api/where", "api/shell"):
             _, body = self.get(f"/{view}")
             self.assertNotIn("old-big", body)
             self.assertNotIn("formerly", body)
@@ -762,52 +746,78 @@ class ServerTest(unittest.TestCase):
         self.assertEqual([r["d"] for r in rows if r["id"] == "s4"],
                          ["2026-08-02"])
 
-    def test_blob_cannot_open_a_script_comment(self):
-        """A tool's error text holding `<!--<script>` must not reach Where's
-        inline script raw: the HTML parser would enter script-data-escaped
-        state and swallow the page's own closing tag (handover preflight, #57)."""
+    def test_model_text_cannot_open_a_script_comment(self):
+        """Model text holding `<!--<script>` never reaches a page raw (handover
+        preflight, #57). Where's error text now rides /api/where as JSON and
+        never enters /where's HTML; How, the last server-assembled page,
+        escapes a narrative holding it."""
         with tempfile.TemporaryDirectory() as tmp:
             db = Path(tmp) / "hindsight.db"
             fixture_db(db)
+            fixture_projects(tmp)
             conn = sqlite3.connect(db)
             conn.execute("""INSERT INTO tool_events (session_id, tool_use_id, name, at,
                 consumer_type, consumer, is_error, error_text) VALUES ('s3', 'tx', 'Bash',
                 '2026-08-03T10:02:00Z', 'cli', 'x', 1, 'oops <!--<script>')""")
+            conn.execute("UPDATE status_narrative SET prompt_version='status-v2', narrative=?"
+                         " WHERE project='big'", (json.dumps({
+                             "Now": ["oops <!--<script>"],
+                             "Superseded": ["Grill widget plan (Aug 1) → widget shipped (Aug 3)"],
+                             "Standing": ["Widget shipped — Aug 3"]}),))
             conn.commit()
             conn.close()
             server = serve.make_server(0, db, tmp)
             threading.Thread(target=server.serve_forever, kwargs={"poll_interval": 0.01}, daemon=True).start()
             try:
-                c = http.client.HTTPConnection("127.0.0.1", server.server_address[1])
-                c.request("GET", "/where")
-                body = c.getresponse().read().decode()
-                c.close()
+                bodies = {}
+                for path in ("/where", "/api/where", "/how?p=big"):
+                    c = http.client.HTTPConnection("127.0.0.1", server.server_address[1])
+                    c.request("GET", path)
+                    bodies[path] = c.getresponse().read().decode()
+                    c.close()
             finally:
                 server.shutdown()
                 server.server_close()
-        self.assertNotIn("<!--<script>", body)
-        self.assertIn(r"oops \u003c!--\u003cscript>", body)
+        self.assertNotIn("oops", bodies["/where"])
+        self.assertIn("oops <!--<script>", [e.get("t") for e in json.loads(bodies["/api/where"])["errs"]])
+        self.assertNotIn("<!--<script>", bodies["/how?p=big"])
+        self.assertIn("oops &lt;!--&lt;script&gt;", bodies["/how?p=big"])
 
-    def test_where_view_embeds_blob(self):
-        _, body = self.get("/where")
-        self.assertIn('id="league"', body)
-        self.assertIn('"tools"', body)
-        self.assertIn('"subd"', body)                 # #13 stat-card data
-        self.assertIn("% of tokens", body)            # where.js renders the card's dim line
-        self.assertIn("unknown`", body)               # #36 errors card: +n unknown on its dim line
-        self.assertNotIn('"cost', body)          # pricing never rendered
+    def test_where_json_is_where_data(self):
+        """#171 (R1): /api/where serves where_data as JSON, the blob the old
+        page embedded: tools, the subagent day rows, the error list and the
+        reliability events; pricing is never in it (ADR-0003)."""
+        r, body = self.get("/api/where")
+        self.assertEqual((r.status, r.getheader("Content-Type")), (200, "application/json"))
+        w = json.loads(body)
+        conn = serve.open_db(self.db)
+        self.assertEqual(w, serve.where_data(conn))
+        conn.close()
+        for key in ("tools", "subd", "errs", "retries", "conn", "cats"):
+            self.assertIn(key, w)
+        self.assertNotIn('"cost', body)
+
+    def test_where_serves_the_bundle_not_server_html(self):
+        """#171 (R1, ADR-0047 §3): /where and its preview /app/where serve the
+        bundle's index.html; no error text reaches the page."""
+        _, app = self.get("/app/")
+        for path in ("/where", "/app/where"):
+            with self.subTest(path=path):
+                r, body = self.get(path)
+                self.assertEqual((r.status, r.getheader("Content-Type")), (200, "text/html; charset=utf-8"))
+                self.assertEqual(body, app)
+                self.assertNotIn("Timeout 5000ms", body)
+                self.assertNotIn("o-card", body)
 
     def test_where_league_category_chips_default_deliberate_adds(self):
-        """#55: the league renders five category chips — mcp/cli/skill on,
-        shell/builtin off — so built-ins don't drown the deliberate adds."""
-        _, body = self.get("/where")
-        for cat in ("mcp", "cli", "skill"):
-            self.assertIn(f'<button class="on" aria-pressed="true"'
-                          f' data-t="{cat}">{cat}<span class="ec"></span></button>', body)
-        for cat in ("shell", "builtin"):
-            self.assertIn(f'<button aria-pressed="false"'
-                          f' data-t="{cat}">{cat}<span class="ec"></span></button>', body)
-        self.assertIn('"errs"', body)     # #33: the error list rides in the blob
+        """#55 (R9): the league's five category chips ride in the JSON, in
+        their order — mcp/cli/skill on, shell/builtin off — so built-ins
+        don't drown the deliberate adds; one chip per consumer type (#81)."""
+        w = json.loads(self.get("/api/where")[1])
+        self.assertEqual(w["cats"], [{"t": "mcp", "on": True}, {"t": "cli", "on": True},
+                                     {"t": "skill", "on": True}, {"t": "shell", "on": False},
+                                     {"t": "builtin", "on": False}])
+        self.assertEqual(sorted(c["t"] for c in w["cats"]), sorted(analyze.CONSUMER_TYPES))
 
     def test_error_line_per_header_shape(self):
         """#33 / ADR-0027: two mechanical rules, one assertion per real
@@ -911,102 +921,6 @@ class ServerTest(unittest.TestCase):
             {"d": "2026-08-03", "p": None, "sid": "u1", "srv": "plugin:gh",
              "st": "failed", "ms": None}])
 
-    def test_where_view_has_reliability_card(self):
-        _, body = self.get("/where")
-        card = body[body.index("Reliability</h2>"):body.index("Hook activity</h2>")]
-        self.assertIn('id="retries"', card)
-        self.assertIn('id="conn"', card)
-        self.assertIn('"retries"', body)
-        self.assertIn('"conn"', body)
-
-    def test_where_sections_are_cards(self):
-        """#56 (ADR-0029 §2, ADR-0030 §3, §4, §10): every where section is a
-        titled card with #47's glyph; the tabular ones are card-tables (a
-        tinted uppercase header row, .75rem cells, the outer ones at the
-        card's 20px); the league's category chips sit in its card header's
-        actions, right of the title; the incumbent panel is gone."""
-        _, where = self.get("/where")
-        sections = (("trophy", "Consumer league"), ("cpu", "Models"),
-                    ("plug", "MCP servers"), ("terminal", "CLI tools"),
-                    ("hourglass", "Session-start sunk cost"),
-                    ("activity", "Reliability"), ("bolt", "Hook activity"))
-        for glyph, title in sections:
-            self.assertIn(f'<h2 class="o-card-title"><span data-icon="{glyph}"'
-                          f' aria-hidden="true"></span>{title}</h2>', where)
-        self.assertEqual(where.count('<div class="o-card o-card-table'), 6)   # sunk is a list
-        self.assertNotIn('class="panel', where)
-        head = where[where.index("Consumer league</h2>"):where.index('id="league"')]
-        self.assertIn('<div class="o-card-actions"><div id="cats">', head)
-        self.assertIn('<div class="o-card-table-head">', where)          # league rows
-        self.assertIn('<summary class="o-card-table-row">', where)
-        css = where[where.index("<style>"):where.index("</style>")]
-        self.assertRegex(css, r"#where th \{[^}]*background: var\(--o-bg\);[^}]*"
-                              r"text-transform: uppercase;")
-        # one header type across the card-table grammar: <th> matches the
-        # chrome's .o-card-table-head, numeric columns included (#57)
-        self.assertRegex(css, r"#where th \{[^}]*font: 500 11px var\(--o-font\);"
-                              r"[^}]*letter-spacing: \.04em;")
-        self.assertRegex(css, r"#where th\.num \{ font: 500 11px var\(--o-font\); \}")
-        self.assertRegex(css, r"#where td \{[^}]*padding: \.75rem;")
-        self.assertRegex(css, r"#where :is\(th, td\):first-child \{ padding-left: 20px; \}")
-        self.assertNotRegex(css, r"(^|\})\s*\.panel[ ,{]")
-        self.assertIn('<span class="o-badge o-ok">${o.ty}</span>', where)
-        self.assertNotIn('o-badge o-neutral', where)
-        self.assertNotIn('class="pchip"', where)
-
-    def test_where_help_popovers_keep_coverage_gaps_visible(self):
-        """#56 (ADR-0030 §4): long notes sit behind each card's help `?` —
-        the shared popover markup — and the notes the view fills by id keep
-        their ids inside it. Sentences stating a capture start, the shaded
-        pre-coverage region or an unknown stay visible under the card title."""
-        _, where = self.get("/where")
-        for pid in ("lhelp", "mhelp", "mcphelp", "clihelp", "shelp", "rhelp", "hhelp"):
-            self.assertIn(serve._help(pid, "")[:-len("</div>")], where)
-        for pid, nid in (("mhelp", "mnote"), ("shelp", "snote"),
-                         ("rhelp", "rnote"), ("hhelp", "hnote")):
-            self.assertIn(f'<div class="o-pop" id="{pid}" popover><span id="{nid}">'
-                          "</span></div>", where)
-        for cid in ("mcov", "rcov", "hcov"):
-            self.assertIn(f'<p class="o-card-sub" id="{cid}"></p>', where)
-        fills = {ln.split('"')[1]: ln for ln in where.splitlines()
-                 if ln.startswith('document.getElementById("')}
-        self.assertIn("capture began ${WHERE.cov.otel", fills["mcov"])
-        self.assertIn("capture began ${WHERE.cov.otel", fills["rcov"])
-        self.assertIn("the shaded spark region predates it", fills["rcov"])
-        self.assertIn("counts with its project unknown", fills["rcov"])
-        self.assertIn("Capture began ${WHERE.cov.hook", fills["hcov"])
-        self.assertIn("the shaded spark region predates it", fills["hcov"])
-        for nid in ("mnote", "rnote", "hnote", "snote"):
-            for gap in ("apture began", "predates it", "unknown"):
-                self.assertNotIn(gap, fills[nid], nid)
-        for sub in ('<p class="o-card-sub">Session lens covers sessions with known usage only',
-                    '<p class="o-card-sub">unpaired calls count but carry no duration'):
-            self.assertIn(sub, where)
-        self.assertIn('<p class="note" id="wcov"></p>', where)
-
-    def test_where_scope_statements_stay_visible(self):
-        """#56 review: a card whose scope differs from the filters' — hooks
-        (user-scope), sunk cost (all-time) — states it outside the `?`, so a
-        project chip never reads as having filtered it."""
-        _, where = self.get("/where")
-        fills = {ln.split('"')[1]: ln for ln in where.splitlines()
-                 if ln.startswith('document.getElementById("')}
-        self.assertIn("Hooks are user-scope: project chips don't apply", fills["hcov"])
-        self.assertNotIn("user-scope", fills["hnote"])
-        sunk = where[where.index("Session-start sunk cost</h2>"):where.index('class="o-card-actions"',
-                     where.index("Session-start sunk cost</h2>"))]
-        self.assertIn('<p class="o-card-sub">Reads today\'s filesystem, all-time — the window'
-                      " doesn't apply, project chips do.</p>", sunk)
-        self.assertNotIn("all-time", fills["snote"])
-
-    def test_where_group_rule_only_between_reliability_groups(self):
-        """#56 review: the rule above a card-table group row is drawn only where
-        a group follows a table — never under the card head's own border."""
-        _, where = self.get("/where")
-        css = where[where.index("<style>"):where.index("</style>")]
-        self.assertIn("#where #retries + .o-card-table-group { border-top:", css)
-        self.assertNotIn("div + .o-card-table-group", css)
-
     def test_unknown_path_404s(self):
         r, _ = self.get("/nope")
         self.assertEqual(r.status, 404)
@@ -1095,29 +1009,14 @@ class ServerTest(unittest.TestCase):
         # ledger, chart and totals never see it: pruned's sessions still count
         self.assertEqual(data["sessions"], 9)
 
-    def test_hidden_chip_renders_marked_with_a_reveal_toggle(self):
-        for view in ("where",):
-            _, body = self.get(f"/{view}")
-            self.assertIn('<button data-p="pruned" data-hidden>', body)
-            self.assertIn('<button data-p="big">', body)
-            self.assertIn("show hidden (1)", body)
-            # the "data still counted" note is unamended (ADR-0009)
-            self.assertIn("their data is still counted", body)
-            self.assertIn("1 projects have no chip", body)
-            # hidden by default, revealed by an ephemeral class, and
-            # un-revealing drops the filter it would otherwise leave invisible
-            self.assertIn("#chips button[data-hidden] { display: none; }", body)
-            self.assertIn('classList.toggle("reveal", S.reveal)', body)
-            self.assertIn("S.active.delete(b.dataset.p)", body)
-
     def test_no_reveal_toggle_when_nothing_is_hidden(self):
         """A db no run has observed yet hides nothing — presence is stored,
         never taken at render time. A db predating the table (upgraded code,
         no run since) must render too: the server cannot create it."""
         for drop in ("DELETE FROM project_presence", "DROP TABLE project_presence"):
-            self.assertNotIn("show hidden", self.serve_once(drop))
+            self.assertEqual(json.loads(self.serve_once(drop, "/api/shell"))["hidden"], [])
 
-    def serve_once(self, sql):
+    def serve_once(self, sql, path="/how"):
         with tempfile.TemporaryDirectory() as tmp:
             db = Path(tmp) / "h.db"
             fixture_db(db)
@@ -1129,13 +1028,12 @@ class ServerTest(unittest.TestCase):
             threading.Thread(target=server.serve_forever, kwargs={"poll_interval": 0.01}, daemon=True).start()
             try:
                 c = http.client.HTTPConnection("127.0.0.1", port)
-                c.request("GET", "/where")
+                c.request("GET", path)
                 body = c.getresponse().read().decode()
                 c.close()
             finally:
                 server.shutdown()
                 server.server_close()
-        self.assertNotIn("data-hidden>", body)   # the CSS rule always ships
         return body
 
     def test_filter_state_rides_session_storage_across_views(self):
@@ -1145,39 +1043,8 @@ class ServerTest(unittest.TestCase):
         chip comes back active only with the reveal state that showed it
         (ADR-0009). The how-view has no filter chrome, but its ?p= writes
         the active chip, so the project looked at is selected on return."""
-        for view in ("where",):   # the bundle's port: harness filter.test.mjs, ui.test.mjs W8/W9
-            _, body = self.get(f"/{view}")
-            self.assertIn('sessionStorage.setItem("filter"', body)
-            self.assertIn('sessionStorage.getItem("filter")', body)
-            self.assertIn('S.reveal ? "#chips button" : "#chips button:not([data-hidden])"', body)
-            self.assertIn('restore() || applyPreset("14")', body)
-            # the how-view is chosen by ?p=, so the nav link carries the active chip
-            self.assertIn("""querySelector('header nav a[href^="/how"]').href""", body)
+        # the bundle's side: harness filter.test.mjs, ui.test.mjs, what.test.mjs W8/W9
         self.assertIn('active: [p]', self.get("/how")[1])
-
-    def test_chart_columns_keyboard_accessible(self):
-        """Ticket #50 P2: day columns and cells are focusable buttons with
-        an Enter/Space handler — presets are not the only time filter.
-        What's heatmap: harness ui.test.mjs, W13."""
-        for view in ("where",):
-            _, body = self.get(f"/{view}")
-            self.assertIn('tabindex="0" role="button"', body)
-            self.assertIn('addEventListener("keydown"', body)
-
-    def test_header_visual_per_view_over_one_day_set(self):
-        """ADR-0028 (#35): the where view mounts the token chart over the one
-        day set, saved with the filter. What's heatmap and its four key
-        figures, and the actions / decisions vocabulary, are checked on the
-        bundle (harness ui.test.mjs, #170); /api/what keeps Did / Decided."""
-        _, where = self.get("/where")
-        self.assertIn("function renderChart()", where)
-        self.assertNotIn("function renderHeat()", where)
-        self.assertIn("days: [...S.days]", where)      # the set rides sessionStorage
-        self.assertIn("toggleDay(col.dataset.date, e.shiftKey)", where)
-        self.assertIn("shift-click for a range", where)
-        self.assertNotIn("a second bar", where)
-        self.assertNotIn(" did \\u00b7", where)
-        self.assertNotIn("decided`", where)
 
     def test_connection_is_read_only(self):
         conn = serve.open_db(self.db)
@@ -1241,14 +1108,7 @@ class ServerTest(unittest.TestCase):
     def test_actions_slot_holds_the_window_controls_except_on_how(self):
         """#52: presets, clear and hide cache reads sit in the page header's
         actions slot on what and where; on how the slot is empty."""
-        for view in ("where",):
-            _, body = self.get(f"/{view}")
-            head = body[body.index('<div class="o-page-head">'):body.index("<main")]
-            self.assertIn('<div class="o-actions" id="ctl">', head)
-            for w in ("7", "14", "28", "90", "all"):
-                self.assertIn(f'<button data-w="{w}">{w}</button>', head)
-            self.assertIn('<button id="tclear">clear</button>', head)
-            self.assertIn('id="hidecr"> hide cache reads', head)
+        # What's and Where's are the bundle's: harness ui.test.mjs S9, where.test.mjs
         _, body = self.get("/how")
         self.assertIn('<div class="o-actions"></div>', body)
         self.assertNotIn('id="ctl"', body)
@@ -1259,25 +1119,7 @@ class ServerTest(unittest.TestCase):
         first card, titled with its glyph and the hint as subtitle, holding
         the chart mount; the view's own sections follow. Where's coverage
         line sits after the chips. On how the selector is the chip row."""
-        cards = {"where": ("chart-bar", "Tokens per day", 'id="tiles"')}
-        for view, (glyph, title, content) in cards.items():
-            with self.subTest(view=view):
-                _, body = self.get(f"/{view}")
-                page = body[body.index('<main class="o-page-body">'):]
-                card = (f'<div class="o-card"><div class="o-card-head"><div>'
-                        f'<h2 class="o-card-title"><span data-icon="{glyph}"'
-                        f' aria-hidden="true"></span>{title}</h2>'
-                        f'<p class="o-card-sub">click a day to filter to it')
-                order = ['class="breakage problem"', '<div id="chips">',
-                         "projects have no chip", card, "shift-click for a range",
-                         '<div class="o-card-body"><div id="chart"></div></div></div>',
-                         content]
-                at = [page.index(m) for m in order]
-                self.assertEqual(at, sorted(at))
-                self.assertNotIn("o-card", page[:page.index(card)])   # the first card
-        _, where = self.get("/where")
-        self.assertLess(where.index('<div id="chips">'), where.index('id="wcov"'))
-        self.assertLess(where.index('id="wcov"'), where.index("Tokens per day"))
+        # Where's order: harness where.test.mjs (#171)
         _, how = self.get("/how")
         page = how[how.index('<main class="o-page-body">'):]
         self.assertLess(page.index('class="breakage problem"'), page.index('<div id="hsel">'))
@@ -1293,46 +1135,6 @@ class ServerTest(unittest.TestCase):
             for rule in ("border-radius: var(--o-radius-card)", "box-shadow: var(--o-elev)",
                          "min-height: 65px", "max-width: 1320px"):
                 self.assertIn(rule, css, view)
-
-    def test_stat_cards_on_what_and_where(self):
-        """#53 (ADR-0029 §2, §5, §6; ADR-0030 §3, §7, §8): stat cards replace
-        the tiles on both views — label, value, a delta against the prior
-        window, a dim line for the extras, a trend spark split into runs.
-        Cost cards (where's four token cards and errors) hue their delta,
-        up problem and down ok; every other delta is dim; caution never."""
-        for view, grid in (("where", "tiles"),):   # What's: harness ui.test.mjs (W12, #170)
-            with self.subTest(view=view):
-                _, body = self.get(f"/{view}")
-                css = body[body.index("<style>"):body.index("</style>")]
-                self.assertIn(f'<div class="o-stat-grid" id="{grid}"></div>', body)
-                self.assertNotIn('class="tile', body)
-                self.assertNotIn(".tile", css)
-                for mark in ('class="o-stat-card"', 'class="o-delta', 'class="o-trend-spark"',
-                             "<small>", 'data-icon="arrow-', "\\u2014"):
-                    self.assertIn(mark, body)
-                # the spark breaks between non-adjacent days and at gaps; a lone day is a dot
-                self.assertIn("addDays(days[i - 1], 1) !== d", body)
-                self.assertIn('class="dot"', body)
-                # no prior window under a day set or all, or reaching before the first synced day
-                self.assertIn("if (S.days.size || !S.tFrom || !first) return null;", body)
-                self.assertIn("if (from < first) return null;", body)
-                # the arrow glyphs replace their fallback once the cards render
-                self.assertIn(f'fillIcons(document.getElementById("{grid}"))', body)
-                self.assertIn("font: 600 var(--o-stat-size)", css)
-                self.assertIn(".o-stat-card { margin: 0; padding: 20px;", css)
-                self.assertRegex(css, r"\.o-delta \{[^}]*color: var\(--o-dim\)")
-                self.assertIn(".o-delta.o-up { color: var(--o-problem-text); }", css)
-                self.assertIn(".o-delta.o-down { color: var(--o-ok-text); }", css)
-                self.assertNotRegex(css, r"\.o-delta[^{]*\{[^}]*caution")
-                self.assertRegex(css, r"\.o-trend-spark \.area \{[^}]*fill-opacity: var\(--o-wash-spark\)")
-        _, where = self.get("/where")
-        self.assertIn("(d ? win(d) : undated)", where)
-        self.assertIn("t = sum(hs.inWin, true), prev = pw && sum(pw)", where)
-        self.assertIn("const all = val4(t);", where)
-        # the delta hue rides the four token cards and errors only
-        self.assertIn('["input", 0, 1], ["output", 1, 1], ["cache create", 2, 1],'
-                      ' ["cache read", 3, 1], ["sessions", 4], ["tool calls", 5],'
-                      ' ["errors", 6, 1], ["subagents", 7]', where)
 
     def test_breakage_tier_is_a_filled_badge(self):
         """#52 (ADR-0030 §9): the tier is a filled badge on its banner —
@@ -1412,7 +1214,7 @@ class ServerTest(unittest.TestCase):
 
 
 VIEW_NAMES = {"what": "list", "where": "chart-pie", "how": "route"}   # view → nav glyph
-OLD_VIEWS = ("where", "how")   # still server-assembled; /what is the bundle's (#170)
+OLD_VIEWS = ("how",)   # still server-assembled; /what and /where are the bundle's (#170, #171)
 # #47's glyph table, verbatim (spec #50), keyed by Tabler name (ADR-0030 §2)
 GLYPHS = {
     "list": "M9 6h11M9 12h11M9 18h11M5 6v.01M5 12v.01M5 18v.01",
@@ -1546,18 +1348,6 @@ class ContractTest(unittest.TestCase):
         self.assertEqual(dark, {k: root[k] for k in dark})   # with root's values
 
 
-class DriftTest(unittest.TestCase):
-    """Ticket #81: the static where.html can't import the vocabulary (kept
-    uninterpolated by design, #80) — detect divergence instead, the same
-    pattern as the model-pin test in test_analyze."""
-
-    def test_where_html_category_buttons_are_the_consumer_types(self):
-        buttons = re.findall(r'data-t="([^"]+)"',
-                             (serve.ASSETS / "where.html").read_text())
-        self.assertEqual(sorted(buttons), sorted(analyze.CONSUMER_TYPES))
-        self.assertEqual(len(buttons), len(set(buttons)))   # one chip each
-
-
 class GuardsTest(unittest.TestCase):
     """Ticket #50: degenerate DBs must degrade to a message or an empty
     state, never a traceback or dead page JS."""
@@ -1572,7 +1362,7 @@ class GuardsTest(unittest.TestCase):
             port = server.server_address[1]
             threading.Thread(target=server.serve_forever, kwargs={"poll_interval": 0.01}, daemon=True).start()
             try:
-                for view in ("api/what", "what", "where", "how"):
+                for view in ("api/what", "api/where", "api/shell", "what", "where", "how"):
                     c = http.client.HTTPConnection("127.0.0.1", port)
                     c.request("GET", f"/{view}")
                     r = c.getresponse()
@@ -1581,8 +1371,10 @@ class GuardsTest(unittest.TestCase):
                     self.assertEqual(r.status, 200)
                     if view == "api/what":
                         self.assertEqual(json.loads(body), [])
-                    if view == "where":
-                        self.assertIn('"range": [null, null]', body)
+                    if view == "api/shell":
+                        self.assertEqual(json.loads(body)["range"], [None, None])
+                    if view == "api/where":
+                        self.assertEqual(json.loads(body)["tools"], [])
                 self.assertIn("synced through never", body)
                 self.assertIn("No project declares a process", body)
             finally:

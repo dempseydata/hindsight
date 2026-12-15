@@ -1,12 +1,11 @@
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode } from "react"
-import { ArrowDown, ArrowUp, CalendarDays, CircleHelp } from "lucide-react"
+import { CalendarDays, CircleHelp } from "lucide-react"
 import { Badge } from "@/components/Badge"
 import { Flagged, OnsetMarker } from "@/components/Flagged"
-import { DATA, addDays, fmt, inWin, toggleDay, type delta } from "@/lib/filter"
+import { DATA, addDays, fmt, inWin, toggleDay } from "@/lib/filter"
 import { FIRST, backlog, dayCounts, dayValue, entry, figures, inView, type Key, type Row } from "@/lib/what"
 import { cn } from "@/lib/utils"
-import { ChartContainer, type ChartConfig } from "@/components/ui/chart"
-import { Area, AreaChart, YAxis } from "recharts"
+import { Delta, Spark } from "@/components/Spark"
 
 const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? "" : "s"}`
 
@@ -79,48 +78,6 @@ function Figure({ f, big, pressed, press }: { f: Fig; big: boolean; pressed: boo
         <Spark days={f.days} vals={f.vals} className="h-6" />
       </>}
     </button>
-  )
-}
-
-// a rounded percent against the prior window, arrow only, in ink2: What has
-// no cost figure, so no delta takes a hue (ADR-0046 §5)
-function Delta({ d }: { d: ReturnType<typeof delta> }) {
-  const sign = d === "—" ? "" : d.direction === "up" ? "+" : d.direction === "down" ? "-" : ""
-  const Arrow = d !== "—" && d.direction !== "flat" ? (d.direction === "up" ? ArrowUp : ArrowDown) : null
-  return (
-    <span data-delta className="inline-flex items-center gap-0.5 normal-case">
-      {d === "—" ? "—" : `${sign}${d.pct}%`}{Arrow && <Arrow className="size-3" aria-hidden />}
-    </span>
-  )
-}
-
-// The trend spark (ADR-0046 §9a): one value per selected day, null a gap
-// (ADR-0030 §7), its own peak. A null slot also breaks the line between
-// non-adjacent selected days, so nothing is drawn across an unselected day
-// or a gap; a lone day is a dot. Drawn at its value from the first frame:
-// only the header visual animates (ADR-0046 §7).
-const SPARK = { v: { label: "value", color: "var(--s1)" } } satisfies ChartConfig
-function Spark({ days, vals, className }: { days: string[]; vals: (number | null)[]; className?: string }) {
-  const data: { v: number | null }[] = []
-  days.forEach((d, i) => {
-    if (i && addDays(days[i - 1], 1) !== d) data.push({ v: null })
-    data.push({ v: vals[i] })
-  })
-  return (
-    <ChartContainer config={SPARK} aria-hidden className={cn("block aspect-auto w-full min-w-0", className)}>
-      <AreaChart data={data} margin={{ top: 2, right: 2, bottom: 0, left: 2 }}>
-        <YAxis hide domain={[0, (max: number) => Math.max(1, max)]} />
-        <Area dataKey="v" type="linear" connectNulls={false} isAnimationActive={false}
-          stroke="var(--color-v)" strokeWidth={1.5} fill="var(--color-v)" fillOpacity={0.15}
-          dot={({ index, cx, cy, points }) => {
-            const v = (i: number) => points[i]?.payload.v
-            return v(index) != null && v(index - 1) == null && v(index + 1) == null   // a lone day
-              ? <circle key={index} cx={cx} cy={cy} r={2} fill="var(--color-v)" />
-              : <g key={index} />
-          }}
-          activeDot={false} />
-      </AreaChart>
-    </ChartContainer>
   )
 }
 

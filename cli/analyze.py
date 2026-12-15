@@ -370,8 +370,9 @@ CREATE TABLE IF NOT EXISTS sunk_cost (
 """
 
 # One home per analyze<->serve contract fact (ticket #81). Python consumers
-# import these; non-Python consumers (the where.html category buttons, the
-# what-prompt's section names as prose) are pinned by drift tests instead —
+# import these; the rest (Where's category chips, serve.LEAGUE_CATS, in their
+# display order; the what-prompt's section names as prose) are pinned by drift
+# tests instead —
 # detect divergence, don't prevent it (the model-pin pattern).
 STATUSES = ("pending", "partial", "done", "empty", "lost")
 # Selectable = retryable, i.e. awaiting (re)analysis — which is why the

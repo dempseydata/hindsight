@@ -89,6 +89,12 @@ export function choose(p: string) {
   S.active = new Set([p])
   changed()
 }
+// hide cache reads (Where only): reshapes the token chart, the numeral and
+// the league's token columns; kept with the filter as before
+export function setHideCR(v: boolean) {
+  S.hideCR = v
+  changed()
+}
 export function toggleReveal() {
   S.reveal = !S.reveal
   // un-revealing must never leave an invisible active filter (ADR-0009)

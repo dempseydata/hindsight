@@ -149,7 +149,8 @@ test("W13: day selection by click, more clicks, shift-click, a second click, a p
   await ctx.close();
 });
 
-test("W8: filter state carries from the old Where to the new What before first paint, and back", async () => {
+test("W8: filter state carries from Where to What before first paint, and back", async () => {
+  // the old Where cut over in #171: the carry is now Where's bundle to What's
   const first = () => new MutationObserver((_, obs) => {
     const heat = document.querySelector("#heat svg");
     if (!heat || location.pathname !== "/what") return;
@@ -158,24 +159,24 @@ test("W8: filter state carries from the old Where to the new What before first p
     obs.disconnect();
   }).observe(document, { childList: true, subtree: true });
   const { ctx, page } = await open(`${full.url}/where`, { init: first });
-  await page.locator('#chips button[data-p="atlas"]').click();
-  await page.locator('#ctl button[data-w="28"]').click();
-  await page.locator('#chart .col[data-date="2026-08-20"]').click();
-  await page.locator('#chart .col[data-date="2026-08-22"]').click();
-  await page.locator("#hidecr").check();
+  const chips = page.getByRole("group", { name: "projects" });
+  await chips.getByRole("button", { name: "atlas", exact: true }).click();
+  await page.getByRole("group", { name: "window" }).getByRole("button", { name: "28", exact: true }).click();
+  await page.locator('#chart rect[data-date="2026-08-20"]').click();
+  await page.locator('#chart rect[data-date="2026-08-22"]').click();
+  await page.getByRole("checkbox", { name: "hide cache reads" }).check();
   await page.goto(`${full.url}/what`);
   await page.waitForFunction(() => window.__first);
   assert.deepEqual(await page.evaluate(() => window.__first), { chips: ["atlas"], days: ["2026-08-20", "2026-08-22"] });
   const f = await page.evaluate(() => JSON.parse(sessionStorage.getItem("filter")));
   assert.equal(f.hideCR, true);
-  const chips = page.getByRole("group", { name: "projects" });
   await chips.getByRole("button", { name: "atlas", exact: true }).click();
   await chips.getByRole("button", { name: "beacon", exact: true }).click();
   await page.goto(`${full.url}/where`);
-  assert.equal(await page.locator('#chips button[data-p="beacon"]').getAttribute("aria-pressed"), "true");
-  assert.equal(await page.locator('#chips button[data-p="atlas"]').getAttribute("aria-pressed"), "false");
-  assert.equal(await page.locator("#hidecr").isChecked(), true);
-  assert.equal(await page.locator('#chart .col[data-date="2026-08-22"].sel').count() > 0, true);
+  assert.equal(await chips.getByRole("button", { name: "beacon", exact: true }).getAttribute("aria-pressed"), "true");
+  assert.equal(await chips.getByRole("button", { name: "atlas", exact: true }).getAttribute("aria-pressed"), "false");
+  assert.equal(await page.getByRole("checkbox", { name: "hide cache reads" }).isChecked(), true);
+  assert.equal(await page.locator('#chart rect[data-date="2026-08-22"]').getAttribute("aria-pressed"), "true");
   await ctx.close();
 });
 
@@ -269,7 +270,7 @@ test("the session anchor /what#<sid> opens its row in view, and says when it is 
   await page.reload();
   await page.getByText(`session ${old.id} is outside the current filter — widen the window or project chips`).waitFor();
   await ctx.close();
-  // the old Where's error lines link here
+  // Where's error lines link here
   const where = await open(`${full.url}/where`);
   const href = await where.page.locator('a[href^="/what#"]').first().getAttribute("href", { timeout: 5000 });
   await where.page.goto(`${full.url}${href}`);

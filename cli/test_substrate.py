@@ -982,11 +982,12 @@ class DeriverTest(DbHelpers, unittest.TestCase):
         conn = sqlite3.connect(self.db)  # writable: the test flips provenance
         conn.create_function("project_of", 1, serve.how.parent_project)  # as open_db does
         try:
-            # What is the bundle's since #170: its data is /api/what's what_data
-            pages = lambda: [serve.render("where", conn, "p=proj-a", self.base / "repos"),  # noqa: E731
+            # What and Where are the bundle's (#170, #171): their data is
+            # /api/what's what_data and /api/where's where_data
+            pages = lambda: [json.dumps(serve.where_data(conn)),  # noqa: E731
                              json.dumps(serve.what_data(conn)),
                              serve.render("how", conn, "p=proj-a", self.base / "repos")]
-            # the token source count behind the wcov line is the one thing
+            # the token source count behind Where's coverage line is the one thing
             # usage provenance may change (#90): every number else is equal
             label = lambda ps: [re.sub(r'"src": \{[^}]*\}', "", p) for p in ps]  # noqa: E731
             mixed = pages()
@@ -999,8 +1000,9 @@ class DeriverTest(DbHelpers, unittest.TestCase):
             self.assertEqual(serve.subagent_counts(conn), {"sess-raw": 1})
         finally:
             conn.close()
-        self.assertIn("ls", mixed[0])
-        self.assertIn("Read", mixed[0])
+        # the old page's "Read" matched its own static text ("Reads today's
+        # filesystem"), never a consumer: the JSON carries the ls consumer
+        self.assertIn('"c": "ls"', mixed[0])
 
 
 def shaped(version, i, extra=None):

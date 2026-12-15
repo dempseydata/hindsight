@@ -4,8 +4,8 @@
 //
 //   node deltas.mjs > baselines/deltas.json
 //
-// Frozen since What cut over (#170): `readDeltas` also reads the bundle's
-// cards, for the W12 parity test in what.test.mjs.
+// Frozen since What and Where cut over (#170, #171): `readDeltas` also reads
+// the bundle's cards, for the W12 and R8 parity tests (what.test.mjs, where.test.mjs).
 import { chromium } from "playwright";
 import { openPage, serveFixture } from "./floor.mjs";
 

@@ -13,7 +13,7 @@ import { chromium } from "playwright";
 // /app/what reads as what. A restyled view keeps these selectors or adds its own.
 export const FLOOR = {
   what: { row: "#ledger .row" },
-  where: { top: ".o-card:has(> #league)" },   // the consumer league card (ADR-0047 §7)
+  where: { top: "[data-panel=league]" },   // the consumer league panel (ADR-0047 §7)
   how: { top: ".o-stage-panel.status" },
 };
 const FOLD = 900;

@@ -49,12 +49,12 @@ test("S2, S10: the shell renders in both themes, alike, with no error and nothin
       banner: page.getByText(shell.breakage[0].text),
       ...Object.fromEntries(shell.chips.filter(p => !shell.hidden.includes(p)).map(p => [p, chip(page, p)])),
     };
+    await page.evaluate(() => document.fonts.ready);   // measure after the webfonts swap in
     boxes[theme] = {};
     for (const [k, el] of Object.entries(els)) boxes[theme][k] = await el.boundingBox();
     assert.ok(Object.values(boxes[theme]).every(Boolean), JSON.stringify(boxes[theme]));
     for (const [v, href] of [["What", "/what"], ["Where", "/where"]])
       assert.equal(await els[v].getAttribute("href"), href);
-    await page.evaluate(() => document.fonts.ready);
     assert.deepEqual(errors, []);
     assert.deepEqual(requests.filter(u => !LOOPBACK.has(new URL(u).hostname)), []);
     const fonts = requests.filter(u => u.endsWith(".woff2"));
@@ -78,6 +78,8 @@ test("S6: a hidden project is marked, behind a reveal toggle with its count", as
   const reveal = page.getByRole("button", { name: "show hidden (1)" });
   assert.equal(await reveal.getAttribute("aria-pressed"), "false");
   assert.equal(await chip(page, "ember").count(), 0);
+  // ADR-0009: the tail note keeps saying the chipless projects still count
+  await page.getByText(`${shell.tail} projects have no chip (scratch dirs, probes, low volume) — their data is still counted`).waitFor();
   await reveal.click();
   assert.equal(await reveal.getAttribute("aria-pressed"), "true");
   assert.equal(await page.getByRole("group", { name: "projects" })
@@ -113,16 +115,21 @@ test("S7: the theme pin keeps its three states across a reload", async () => {
   await ctx.close();
 });
 
-test("S9: the window preset and clear store what the old view stores", async () => {
-  const old = await open(`${full.url}/where`), app = await open(`${full.url}/app/`);
+test("S9: the window preset and clear store what the old view stored", async () => {
+  // the old chrome.js's values for each control, anchored to the last synced day
+  // (captured from the old Where before it cut over, #171)
+  const last = shell.range[1], back = n => new Date(Date.parse(last) - n * 864e5).toISOString().slice(0, 10);
+  const want = {
+    "7": { preset: "7", tFrom: back(6), tTo: last }, "90": { preset: "90", tFrom: back(89), tTo: last },
+    all: { preset: "all", tFrom: null, tTo: null }, clear: { preset: "all", tFrom: null, tTo: null },
+  };
+  const app = await open(`${full.url}/app/`);
   for (const w of ["7", "90", "all", "clear"]) {
-    await old.page.locator(w === "clear" ? "#tclear" : `#ctl button[data-w="${w}"]`).click();
     await preset(app.page).getByRole("button", { name: w, exact: true }).click();
-    assert.deepEqual(await filter(app.page), await filter(old.page), w);
+    assert.deepEqual(await filter(app.page), { active: [], days: [], hideCR: false, reveal: false, ...want[w] }, w);
     if (w !== "clear")
       assert.equal(await preset(app.page).getByRole("button", { name: w, exact: true }).getAttribute("aria-pressed"), "true");
   }
-  await old.ctx.close();
   await app.ctx.close();
 });
 
@@ -136,23 +143,25 @@ test("filter state set in an old view is active in the shell at its first render
       obs.disconnect();
     }).observe(document, { childList: true, subtree: true });
   };
-  const { ctx, page } = await open(`${full.url}/where`, { init: first });
-  await page.locator('#chips button[data-p="atlas"]').click();
-  await page.locator('#ctl button[data-w="28"]').click();
+  // How, the one old view left, writes its ?p= as the active chip and keeps the rest
+  const { ctx, page } = await open(undefined, { init: first });
+  await page.goto(`${full.url}/app/`);
+  await preset(page).getByRole("button", { name: "28", exact: true }).click();
+  await page.goto(`${full.url}/how?p=atlas`);
   await page.goto(`${full.url}/app/`);
   await page.waitForFunction(() => window.__first);
   assert.deepEqual(await page.evaluate(() => window.__first), { chips: ["atlas"], preset: "28" });
   await ctx.close();
 });
 
-test("filter state set in the shell is active in an old view, and How carries the chip", async () => {
+test("filter state set in the shell is active in another view, and How carries the chip", async () => {
   const { ctx, page } = await open(`${full.url}/app/`);
   await chip(page, "beacon").click();
   await preset(page).getByRole("button", { name: "7", exact: true }).click();
   assert.equal(await page.getByRole("link", { name: "How" }).getAttribute("href"), "/how?p=beacon");
   await page.goto(`${full.url}/where`);
-  assert.equal(await page.locator('#chips button[data-p="beacon"]').getAttribute("aria-pressed"), "true");
-  assert.equal(await page.locator('#ctl button[data-w="7"]').getAttribute("aria-pressed"), "true");
+  assert.equal(await chip(page, "beacon").getAttribute("aria-pressed"), "true");
+  assert.equal(await preset(page).getByRole("button", { name: "7", exact: true }).getAttribute("aria-pressed"), "true");
   await ctx.close();
 });
 

@@ -92,16 +92,23 @@ def open_db(db_path):
     return conn
 
 
-def tok_sql(conn):
-    """A `tok` CTE in usage's columns plus `src` and `side` (ADR-0033 §4):
-    a session's tokens from OTel api_request when OTel saw it, else its
-    usage rows labelled with their provenance — never mixed in a session.
-    The OTel attributes read are declared in analyze.OTEL_DECLARED."""
+def build_tok(conn):
+    """Builds `tok`, a temp table in usage's columns plus `src` and `side`
+    (ADR-0033 §4): a session's tokens from OTel api_request when OTel saw it,
+    else its usage rows labelled with their provenance — never mixed in a
+    session. The OTel attributes read are declared in analyze.OTEL_DECLARED.
+    Built once per handler: as a CTE it was rebuilt by every query that
+    read it (#175)."""
+    conn.execute("DROP TABLE IF EXISTS temp.tok")
+    conn.execute(f"CREATE TEMP TABLE tok AS {_tok_select(conn)}")
+
+
+def _tok_select(conn):
     usage = ("SELECT session_id, at, input_tokens, output_tokens,"
              " cache_creation_input_tokens, cache_read_input_tokens, model, agent_id,"
              " provenance AS src, 0 AS side FROM usage")
     if not conn.execute("SELECT 1 FROM sqlite_master WHERE name = 'otel_events'").fetchone():
-        return f"WITH tok AS ({usage})"
+        return usage
     n = lambda k: f"ifnull(CAST(json_extract(attributes, '$.{k}') AS INTEGER), 0)"
     side = ", ".join(f"'{q}'" for q in SIDE_REQUESTS)
     return f"""WITH o AS (
@@ -112,9 +119,9 @@ def tok_sql(conn):
                json_extract(attributes, '$.model') AS model,
                json_extract(attributes, '$.agent_id') AS agent_id, 'otel' AS src,
                ifnull(json_extract(attributes, '$.query_source'), '') IN ({side}) AS side
-        FROM otel_events WHERE event_name = 'api_request' AND session_id IS NOT NULL),
-      tok AS (SELECT * FROM o UNION ALL {usage}
-              WHERE session_id NOT IN (SELECT session_id FROM o))"""
+        FROM otel_events WHERE event_name = 'api_request' AND session_id IS NOT NULL)
+      SELECT * FROM o UNION ALL {usage}
+              WHERE session_id NOT IN (SELECT session_id FROM o)"""
 
 
 def chip_rows(projects):
@@ -176,15 +183,15 @@ def breakage_rows(conn):
 
 
 def header_data(conn):
-    tok = tok_sql(conn)
+    build_tok(conn)
     days = [{"d": d, "p": p, "t": [i, o, cc, cr]} for d, p, i, o, cc, cr in
-            conn.execute(f"""{tok}
+            conn.execute(f"""
         SELECT {day_sql("u.at")}, project_of(s.project),
                SUM(u.input_tokens), SUM(u.output_tokens),
                SUM(u.cache_creation_input_tokens), SUM(u.cache_read_input_tokens)
         FROM tok u JOIN sessions s ON s.id = u.session_id
         WHERE u.at IS NOT NULL GROUP BY 1, 2""")]
-    projects = list(conn.execute(f"""{tok}
+    projects = list(conn.execute(f"""
         SELECT project_of(s.project), COUNT(DISTINCT s.id),
                SUM(u.input_tokens + u.output_tokens
                    + u.cache_creation_input_tokens + u.cache_read_input_tokens)
@@ -373,9 +380,9 @@ def where_data(conn):
     # agent count, attributed to the session's first day like the sessions
     # tile beside it; absent when none.
     subs = subagent_counts(conn)
-    tok = tok_sql(conn)
+    build_tok(conn)
     sess, sidx, srcs = [], {}, Counter()
-    for sid, p, d, src, i, o, cc, cr in conn.execute(f"""{tok}
+    for sid, p, d, src, i, o, cc, cr in conn.execute(f"""
             SELECT u.session_id, project_of(s.project), MIN({day_sql("u.at")}), MIN(u.src),
                    SUM(u.input_tokens), SUM(u.output_tokens),
                    SUM(u.cache_creation_input_tokens),
@@ -389,7 +396,7 @@ def where_data(conn):
     # subagent tokens at (day, project) grain — the same base as the header's
     # day rows the tiles sum, so the tile's share is a true ratio in any window
     subd = [{"d": d, "p": p, "t": [i, o, cc, cr]}
-            for d, p, i, o, cc, cr in conn.execute(f"""{tok}
+            for d, p, i, o, cc, cr in conn.execute(f"""
             SELECT {day_sql("u.at")}, project_of(s.project),
                    SUM(u.input_tokens), SUM(u.output_tokens),
                    SUM(u.cache_creation_input_tokens),
@@ -406,7 +413,7 @@ def where_data(conn):
 
     models = [{"d": d, "p": p, "m": m.replace("claude-", ""), "n": n,
                "t": [i, o, cc, cr]}
-              for d, p, m, n, i, o, cc, cr in conn.execute(f"""{tok}
+              for d, p, m, n, i, o, cc, cr in conn.execute(f"""
             SELECT {day_sql("u.at")}, project_of(s.project), u.model, COUNT(*),
                    SUM(u.input_tokens), SUM(u.output_tokens),
                    SUM(u.cache_creation_input_tokens),
@@ -476,7 +483,7 @@ def where_data(conn):
                 "SELECT project, category, plugin, name, tokens "
                 "FROM sunk_cost")]
     med = {}
-    for p, v in conn.execute(f"""{tok}
+    for p, v in conn.execute(f"""
             SELECT project_of(s.project), f.v FROM sessions s JOIN (
               SELECT session_id, input_tokens + cache_read_input_tokens
                      + cache_creation_input_tokens v,
@@ -491,7 +498,7 @@ def where_data(conn):
     cov = {"usage_sessions": len(sess), "src": dict(srcs),
            "sessions": one("SELECT COUNT(*) FROM sessions"),
            "span": list(conn.execute(
-               f"{tok} SELECT MIN({day_sql('at')}), MAX({day_sql('at')})"
+               f"SELECT MIN({day_sql('at')}), MAX({day_sql('at')})"
                " FROM tok").fetchone()),
            "otel": (local_day(one("SELECT MIN(timestamp) FROM otel_events"))
                     if has_otel else ""),

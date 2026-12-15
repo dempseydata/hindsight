@@ -616,6 +616,31 @@ class AdrHeaders(unittest.TestCase):
             "title": "The skills install by symlink or plugin",
             "status": "accepted, superseded in part by ADR-0011", "touches": ""}])
 
+    def test_adding_dates_come_from_one_git_call(self):
+        """#175: one `git log` for the folder, not one per ADR (47 calls took
+        18 s on a real repo). Each file keeps the date of the commit that
+        added it, not of a later edit."""
+        import subprocess
+
+        def commit(date, msg):
+            subprocess.run(["git", "-C", str(self.root), "-c", "user.name=t", "-c", "user.email=t@t",
+                            "commit", "-qam" if msg == "edit" else "-qm", msg], check=True,
+                           env={**os.environ, "GIT_AUTHOR_DATE": f"{date}T12:00:00",
+                                "GIT_COMMITTER_DATE": f"{date}T12:00:00"})
+        self.git("init", "-q")
+        self.write("0001-a.md", FRONTMATTER_ADR)
+        self.git("add", "."); commit("2026-09-01", "a")
+        self.write("0002-b.md", FRONTMATTER_ADR)
+        self.git("add", "."); commit("2026-09-02", "b")
+        self.write("0001-a.md", FRONTMATTER_ADR + "\nedited\n")
+        commit("2026-09-03", "edit")
+        calls = []
+        real = how._git
+        with unittest.mock.patch.object(how, "_git", lambda *a: calls.append(a) or real(*a)):
+            got = {a["number"]: a["date"] for a in how.adr_headers(self.root)}
+        self.assertEqual(got, {"ADR-0001": "2026-09-01", "ADR-0002": "2026-09-02"})
+        self.assertEqual(len(calls), 1)
+
     def test_ordered_by_number_other_files_and_folders_ignored(self):
         self.write("0002-b.md", "# ADR-0002: B\n\n**Date:** 2026-08-02 · **Status:** accepted\n")
         self.write("0001-a.md", "# ADR-0001: A\n\n**Date:** 2026-08-01 · **Status:** accepted\n")

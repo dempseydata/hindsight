@@ -432,6 +432,18 @@ class TokenSourceTest(unittest.TestCase):
         self.assertTrue(all("src" not in r for r in self.w["sess"]))   # page never reads it
         self.assertEqual(self.w["cov"]["src"], {"otel": 2, "raw": 1, "v1": 2})
 
+    def test_token_rows_built_once_per_request(self):
+        """#175: the OTel token rows are built once per handler, not once per
+        query that reads them (5 times in where_data cost 3.4 s on a real store)."""
+        built = []
+        self.conn.set_trace_callback(lambda s: built.append(s) if "$.input_tokens" in s else None)
+        try:
+            serve.header_data(self.conn)
+            serve.where_data(self.conn)
+        finally:
+            self.conn.set_trace_callback(None)
+        self.assertEqual(len(built), 2)
+
     def test_header_chart_reads_the_same_source(self):
         days = {(r["d"], r["p"]): r["t"] for r in serve.header_data(self.conn)["days"]}
         self.assertEqual(days["2026-08-02", "small"], [1, 2, 4, 3])

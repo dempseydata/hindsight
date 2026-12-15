@@ -195,6 +195,35 @@ test("a failed /api/shell shows an error in place of a blank page", async () => 
   await ctx.close();
 });
 
+test("#175: while a view's data loads, the header and filters show with a loading line", async () => {
+  const { ctx, page } = await open();
+  let release;
+  const held = new Promise(r => { release = r; });
+  await page.route("**/api/where", async r => { await held; await r.continue(); });
+  await page.goto(`${full.url}/where`);
+  const bar = page.getByRole("banner");
+  await bar.getByRole("link", { name: "Where" }).waitFor();
+  await preset(page).waitFor();                                   // the shell's JSON is in
+  await page.getByRole("group", { name: "projects" }).waitFor();
+  await page.getByRole("status").getByText("loading where's data…").waitFor();
+  assert.equal(await page.locator("main").getAttribute("data-load"), "1");
+  assert.equal(await page.locator("#chart").count(), 0);         // no view yet
+  release();
+  await page.locator('main[data-load="2"]').waitFor();
+  assert.equal(await page.getByRole("status").count(), 0);
+  await ctx.close();
+});
+
+test("#175: a failed view load keeps the header and says what failed", async () => {
+  const { ctx, page } = await open();
+  await page.route("**/api/where", r => r.fulfill({ status: 500 }));
+  await page.goto(`${full.url}/where`);
+  await page.getByRole("alert").getByText("could not load Where's data").waitFor();
+  await page.getByRole("banner").getByRole("link", { name: "Where" }).waitFor();
+  assert.equal(await page.getByRole("status").count(), 0);
+  await ctx.close();
+});
+
 test("S8: arrowing through many projects keeps the selected one in view", async () => {
   const { ctx, page } = await open();
   await page.route("**/api/shell", r => r.fulfill({

@@ -27,7 +27,7 @@ async function open(url, { theme = "light", init, route } = {}) {
   page.on("console", m => m.type() === "error" && errors.push(m.text()));
   page.on("pageerror", e => errors.push(String(e)));
   page.on("request", r => requests.push(r.url()));
-  if (url) { await page.goto(url); await page.locator("main #how, main p").first().waitFor(); }
+  if (url) { await page.goto(url); await page.locator('main[data-load="2"], main[data-load="error"]').waitFor(); }
   return { ctx, page, errors, requests };
 }
 const stored = page => page.evaluate(() => JSON.parse(sessionStorage.getItem("filter")));

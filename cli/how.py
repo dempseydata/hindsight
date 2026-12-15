@@ -465,13 +465,19 @@ def adr_headers(root):
     """The project's ADR headers, by number, from <root>/docs/adr only (the
     repo convention; #95 keeps thisisme's build/docs/adr out). [] when absent."""
     d = Path(root) / "docs" / "adr"
-    out = []
-    for f in sorted(d.glob("*.md")) if d.is_dir() else []:
-        if ADR_FILE.match(f.name):
-            added = (_git(d, "log", "--diff-filter=A", "--format=%ad", "--date=short",
-                          "--", f.name) or "").split()
-            out.append(adr_header(f.name, f.read_text(), added[-1] if added else None))
-    return out
+    if not d.is_dir():
+        return []
+    # One log for the folder (#175: a log per file walked the history each
+    # time, 18 s on 47 ADRs). Newest first, so a file's oldest add wins.
+    added, date = {}, None
+    for line in (_git(d, "log", "--diff-filter=A", "--name-only", "--relative",
+                      "--format=%x00%ad", "--date=short", "--", ".") or "").splitlines():
+        if line.startswith("\0"):
+            date = line[1:]
+        elif line:
+            added[Path(line).name] = date
+    return [adr_header(f.name, f.read_text(), added.get(f.name))
+            for f in sorted(d.glob("*.md")) if ADR_FILE.match(f.name)]
 
 
 def how_data(conn, project, projects_dir=DEFAULT_PROJECTS_DIR, claude_md=None):

@@ -20,32 +20,38 @@ const DESC: Partial<Record<string, string>> = { what: OLD_DESC, where: OLD_DESC,
   how: "the process actually followed, per project: a status over phase runs beside the stated process — no order rules, no verdicts (ADR-0010)" }
 const seg = "rounded-md px-2 py-1 hover:text-bar-ink aria-pressed:bg-accent aria-pressed:text-on-accent"
 
+// How far the page has loaded (#175): 0 nothing yet, 1 the shell's JSON,
+// 2 the view's own JSON too. The header shows from 0.
+export type Stage = 0 | 1 | 2
+
 // The top-bar shell (ADR-0046 §2). How shows only the brand, the view tabs
 // and the theme pin, and its finder switches the project (ADR-0047 §6).
-export function App() {
+export function App({ stage, error }: { stage: Stage, error?: string }) {
   useSyncExternalStore(subscribe, snapshot)
   const filters = VIEW !== "how"
-  const shown = DATA.chips.filter(p => S.reveal || !DATA.hidden.includes(p))
+  const shown = stage ? DATA.chips.filter(p => S.reveal || !DATA.hidden.includes(p)) : []
+  // How's finder lists How's projects, which come with its own JSON
+  const finder = filters ? stage >= 1 : stage === 2
   return (
     <>
       <header className="sticky top-2 z-10 mx-auto mt-2 flex max-w-7xl flex-wrap items-center gap-4 rounded-lg bg-bar px-4 py-2 text-sm text-bar-ink shadow-md">
         <h1 className="font-semibold">hindsight</h1>
         <Tabs />
-        {filters && <Preset />}
+        {filters && stage >= 1 && <Preset />}
         <div className="ml-auto flex items-center gap-2">
-          <Finder projects={filters ? shown : HOW.projects}
-            pick={p => filters ? choose(p) : location.assign(`?p=${encodeURIComponent(p)}`)} />
+          {finder && <Finder projects={filters ? shown : HOW.projects}
+            pick={p => filters ? choose(p) : location.assign(`?p=${encodeURIComponent(p)}`)} />}
           <ThemePin />
         </div>
       </header>
-      <main className="mx-auto flex max-w-7xl flex-col gap-3 px-4 py-4">
+      <main data-load={error ? "error" : stage} className="mx-auto flex max-w-7xl flex-col gap-3 px-4 py-4">
         <div className="flex flex-wrap items-baseline gap-x-3 text-xs text-ink2">
-          <p className="font-mono">
+          {stage >= 1 && <p className="font-mono">
             {`synced through ${DATA.synced ?? "never"}${filters ? ` · ${DATA.sessions} sessions` : ""}`}
-          </p>
+          </p>}
           {DESC[VIEW] && <p>{DESC[VIEW]}</p>}
         </div>
-        {DATA.breakage.map(b => (
+        {stage >= 1 && DATA.breakage.map(b => (
           <div key={b.id} className="rounded-lg border border-line bg-panel px-3 py-2 text-sm text-ink">
             <span className={cn("mr-2 rounded-sm px-1.5 py-0.5 font-mono text-xs",
               b.tier === "problem" ? "bg-problem-tint text-problem" : "border border-line bg-well text-ink2")}>
@@ -55,12 +61,26 @@ export function App() {
             <code className="font-mono text-xs">analyze.py acknowledge-breakage {b.id}</code> to close
           </div>
         ))}
-        {filters && <FilterStrip shown={shown} />}
-        {VIEW === "what" && <What />}
-        {VIEW === "where" && <Where />}
-        {VIEW === "how" && <How />}
+        {filters && stage >= 1 && <FilterStrip shown={shown} ready={stage === 2} />}
+        {error ? <p role="alert" className="font-mono text-sm text-ink2">{error}</p>
+          : stage < 2 ? <Loading />
+          : <>
+            {VIEW === "what" && <What />}
+            {VIEW === "where" && <Where />}
+            {VIEW === "how" && <How />}
+          </>}
       </main>
     </>
+  )
+}
+
+// Shown until the view's JSON arrives (#175). Static: only the header
+// visual may animate (the motion rule the W10 and R2 tests hold).
+function Loading() {
+  return (
+    <p role="status" className="py-6 font-mono text-sm text-ink2">
+      loading {VIEW === "app" ? "the shell" : `${VIEW}'s data`}…
+    </p>
   )
 }
 
@@ -117,9 +137,9 @@ function ThemePin() {
 }
 
 // The page header's filter strip: chips filter, never switch (ADR-0009 for hidden).
-function FilterStrip({ shown }: { shown: string[] }) {
+function FilterStrip({ shown, ready }: { shown: string[], ready: boolean }) {
   const hidden = DATA.hidden.length
-  const trivial = VIEW === "what" ? trivialCount() : null
+  const trivial = VIEW === "what" && ready ? trivialCount() : null
   return (
     <section className="flex flex-col gap-2 rounded-lg border border-line bg-panel px-4 py-3">
       <div role="group" aria-label="projects" className="flex flex-wrap gap-1.5">

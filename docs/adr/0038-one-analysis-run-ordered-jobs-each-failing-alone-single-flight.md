@@ -1,6 +1,6 @@
 # ADR-0038: The nightly is the analysis run on a timer: one ordered job list, each job failing alone, single-flight
 
-**Date:** 2026-11-16 · **Status:** accepted · **Amends:** ADR-0034 · **Decides:** issue #78 (map #59, v2 audit core)
+**Date:** 2026-11-16 · **Status:** accepted; §4 amended 2026-12-28 (below) · **Amends:** ADR-0034 · **Decides:** issue #78 (map #59, v2 audit core)
 
 ## Context
 
@@ -47,3 +47,9 @@ In v1, the nightly is a launchd invocation of `analyze.py`, the same command run
 - The **Analysis run** entry in CONTEXT.md lists the v2 jobs. "The nightly" is not a separate term.
 - A poison session cannot hide: it errors the run until a parser fix or a deriver version bump clears it.
 - Guard and cross-check results can lag by a run while derivation is behind. That lag is stated as a skip, never as a pass.
+
+## Amendment (2026-12-28, issue #187)
+
+§4 counted every pause as a designed skip. That holds for a usage limit, which resets by itself. A refused login or token, or no `claude` on the nightly's `PATH`, lasts until the operator acts: an ended login left two nights of sessions pending while the row read healthy.
+
+Those two causes are still pauses. Sessions stay `pending`/`partial`, no failure is counted (ADR-0048), the narrative is skipped and later jobs run. But the run is now errored, with the fix in its error text. The health check shows that fix; it still shows no other error text. A usage limit stays silent.

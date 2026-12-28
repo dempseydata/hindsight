@@ -110,7 +110,7 @@ from substrate import (  # noqa: E402
     derive_field_histogram, derive_tool_events, derive_usage, NotSynced, record_count)
 import extract  # noqa: E402
 from sunk_cost import PLUGINS_FILE, plugin_entries, scan_sunk_cost  # noqa: E402
-from home import TOKEN_VAR, home, log_to, oauth_token  # noqa: E402
+from home import PAUSED, TOKEN_VAR, home, log_to, oauth_token  # noqa: E402
 from schema import SCHEMA, init_db, store_blob  # noqa: E402  #114: the store's own module, re-exported
 from capture import (REWRITTEN, capture, now as stamp, transcript_key,  # noqa: E402
                      write_health)
@@ -272,6 +272,11 @@ class LimitExhausted(Exception):
     """Raised by a model runner on subscription-limit exhaustion (ADR-0003):
     a designed pause, not a failure — the run stops cleanly and every session
     not yet reached stays pending/partial for the next run to resume."""
+
+
+class OperatorNeeded(LimitExhausted):
+    """A pause that no reset ends (#187): the login was refused, or there is no
+    `claude`. The message is the fix; it goes on the analysis health row."""
 
 
 class ExtractionFailed(Exception):
@@ -1226,6 +1231,8 @@ LIMIT_RE = re.compile(r"you.ve (?:hit|reached) your|usage limit reached|spend li
                       r"|out of (?:extra )?usage|credit balance (?:is )?too low"
                       r"|api error: 429|rate_limit_error|billing_error"
                       r"|failed to authenticate", re.I)
+LOGIN_FIX = "claude login refused — run `claude auth login`, or replace the token in <home>/.env"
+PATH_FIX = "claude not found on PATH — re-run `/hindsight:ops install` from a shell that finds it"
 
 
 def default_model_runner(prompt, model=MODEL):  # model: eval/run_v2.py's comparison override
@@ -1247,13 +1254,17 @@ def default_model_runner(prompt, model=MODEL):  # model: eval/run_v2.py's compar
         # with `claude` resolvable resumes.
         print("claude CLI not found on PATH — model calls paused this run",
               file=sys.stderr)
-        raise LimitExhausted("claude CLI not found on PATH")
+        raise OperatorNeeded(PATH_FIX)
     if r.returncode != 0:
         # Either stream: -p prints the composed limit line as its result.
         said = f"{r.stderr or ''}\n{r.stdout or ''}".strip()
-        if LIMIT_RE.search(said):
-            print(f"model calls paused this run: {said[:200]}", file=sys.stderr)
-            raise LimitExhausted(said)
+        # the line that matched: a warning can come ahead of it (#187)
+        stop = next((ln for ln in said.splitlines() if LIMIT_RE.search(ln)), None)
+        if stop:
+            print(f"model calls paused this run: {stop[:200]}", file=sys.stderr)
+            if "failed to authenticate" in stop.lower():
+                raise OperatorNeeded(LOGIN_FIX)
+            raise LimitExhausted(stop)
         print(f"model call exited {r.returncode}: {said[:200]}", file=sys.stderr)
         return None
     return r.stdout
@@ -1611,6 +1622,7 @@ def _run_jobs(root, db_path, work_dir, model_runner, claude_dir, projects_dir,
               notify):
     conn = init_db(db_path)  # migration: a failure here runs nothing else
     failed = {}
+    needs_operator = []
 
     def job(name, fn):
         try:
@@ -1676,13 +1688,17 @@ def _run_jobs(root, db_path, work_dir, model_runner, claude_dir, projects_dir,
             try:
                 process_session(conn, work_dir, session, model_runner)
             except LimitExhausted as e:
-                print(f"model calls paused: {str(e)[:200]}", file=sys.stderr)
+                print(f"{PAUSED}{str(e)[:200]}", file=sys.stderr)
+                if isinstance(e, OperatorNeeded):
+                    needs_operator.append(f"{PAUSED}{e}")
                 return True  # designed pause — remaining sessions stay pending/partial
         return False
 
     def narrative():
         try:
             refresh_narratives(conn, projects_dir, model_runner)
+        except OperatorNeeded as e:
+            needs_operator.append(f"{PAUSED}{e}")
         except LimitExhausted:
             pass  # ledgers unchanged, so the next run retries
 
@@ -1701,8 +1717,8 @@ def _run_jobs(root, db_path, work_dir, model_runner, claude_dir, projects_dir,
         job("sunk-cost scan", lambda: scan_sunk_cost(conn, claude_dir, projects_dir))
         report = {"raw_days": None, "held": None}
         job("compaction", lambda: compact(conn, work_dir, report))
-        write_health(conn, "; ".join(f"{n}: {m}" for n, m in failed.items()) or None,
-                     source="analysis", detail=report)
+        errors = [f"{n}: {m}" for n, m in failed.items()] + needs_operator
+        write_health(conn, "; ".join(errors) or None, source="analysis", detail=report)
     finally:
         conn.close()
 

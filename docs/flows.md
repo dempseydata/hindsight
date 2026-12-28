@@ -71,7 +71,7 @@ the `listener` health row updated.
 | 9. `_capture_project_git` | `analyze.py:1688-1714` | Per repo under the workspace root with `.git`; commits only, never the working tree | `git log/diff-tree/show -- .claude`; every historical `.claude/*` file version, redacted, into `blobs`; `change_events(source='project-git')` |
 | 10. `scan_sunk_cost` | `sunk_cost.py:176-267` | Reads today's filesystem: CLAUDE.md chains with `@`-imports, skills, commands, `.mcp.json`, `~/.claude.json` | DELETE-all + INSERT `sunk_cost` (paths and token estimates, no bodies) |
 | 11. `compact` | `analyze.py:1902-1985` | `HINDSIGHT_RAW_DAYS` (default 90, `0` = never); a negative or non-numeric value raises and deletes nothing. Held (counted, kept): status `pending`/`partial`/`failed`, an open condition-6 breakage, or any deriver still due. A session with no timestamped record is kept (ADR-0034) | Per session, one transaction: DELETE `raw_records` and its `deriver_state`, `raw` derived rows → `compacted`; unlink cached extract + outputs; `incremental_vacuum`. Registry and audit rows stay. **Irreversible** |
-| 12. Health | `analyze.py:2102-2103` | — | UPSERT `health` (`analysis`): failed jobs, active raw limit, held count |
+| 12. Health | `analyze.py:2102-2103` | — | UPSERT `health` (`analysis`): failed jobs, a pause only the operator can end (#187), active raw limit, held count |
 
 **Failure modes:** a job's exception is rolled back, printed and recorded, and the next job runs; a model timeout returns `None` → `partial`, or `failed` on the third run in a row (ADR-0048). The run never deletes transcripts; it deletes raw records only through step 11. stdout/stderr → `<home>/logs/analyze.log` under launchd (`--log`), including `claude --version`, compaction counts and the first 80 chars of rejected model output.
 
@@ -114,7 +114,7 @@ None of these takes the analysis flock (F3 Lock); each that opens the store runs
 | --- | --- | --- | --- |
 | 1. Installed? | `health.py:110-114` | DB file present and `launchctl print gui/<uid>/<label>` zero for both jobs, else "not installed" | — |
 | 2. Repoint | `health.py:58-69, 115` | Refuses (warns) if `current` is a real directory. Unchanged when it already resolves to `$CLAUDE_PLUGIN_ROOT` | Atomic re-link of `<home>/current` to `$CLAUDE_PLUGIN_ROOT`; `launchctl kickstart -k` restarts the listener |
-| 3. Read the store | `health.py:72-107, 116-122` | `file:<quoted path>?mode=ro`, 1 s timeout; an un-migrated store → silence. Reports failing sources and "capture behind OTel" (an OTel `Stop` for another session more than 120 s past its last capture) | — |
+| 3. Read the store | `health.py:72-107, 116-122` | `file:<quoted path>?mode=ro`, 1 s timeout; an un-migrated store → silence. Reports failing sources, with the fix for a pause only the operator can end (#187), and "capture behind OTel" (an OTel `Stop` for another session more than 120 s past its last capture) | — |
 | 4. Report | `health.py:136-143` | Any exception becomes a message line; never blocks the session | stdout JSON only when there is something to say |
 
 `$CLAUDE_PLUGIN_ROOT` decides which code the KeepAlive listener and the nightly run next (through `current`).

@@ -19,9 +19,10 @@ prompt on stdin, `capture_output`, `timeout=300`, `cwd=$TMPDIR/hindsight-model-c
 | What they do not remove | The user's `~/.claude/CLAUDE.md` and user settings still load. `--bare` would drop them but also drops subscription auth (code comment, ADR-0003) |
 | Pin | `analyze.MODEL`; `eval/what_cases.json`, `eval/status_v2_cases.json` and `eval/cases.json` carry the same string |
 
-**Failure mapping:** timeout → `None` (session `partial`). No `claude` on `PATH` → `LimitExhausted`.
-Non-zero exit whose stdout or stderr matches `LIMIT_RE` → `LimitExhausted`, with the reason logged as
-`model calls paused:`. `LIMIT_RE` holds the CLI's own usage-stop lines, read from the strings in Claude Code
+**Failure mapping:** timeout → `None` (session `partial`). No `claude` on `PATH` → `OperatorNeeded`.
+Non-zero exit whose stdout or stderr matches `LIMIT_RE` → `LimitExhausted`, or its subclass
+`OperatorNeeded` when the line says `Failed to authenticate`, with the matching line logged after
+`model calls paused this run:`. `LIMIT_RE` holds the CLI's own usage-stop lines, read from the strings in Claude Code
 2.1.329 rather than from a live stop: the "You've hit/reached your … limit" family, `usage`/`spend limit
 reached`, `out of usage`, `credit balance too low`, `API Error: 429`, and `rate_limit_error`/`billing_error`.
 A context, size or nesting limit is an ordinary failed session. Any other non-zero exit → `None`, first 200 chars of stderr logged.
@@ -91,7 +92,7 @@ uncommitted.
 | --- | --- |
 | Approval gate | None per call; the operator's gate is installing the job at all |
 | Kill switch | `/hindsight:ops uninstall` removes both launchd jobs (the database stays); `stop` stops only the listener. No in-app toggle. Removing `claude` from the baked `PATH` pauses model calls without stopping the mechanical run; disabling the plugin stops the hooks |
-| Rate limit | The CLI's own limit; `LimitExhausted` is the designed pause, not an error |
+| Rate limit | The CLI's own limit; `LimitExhausted` is the designed pause, not an error. Its subclass `OperatorNeeded` (login or token refused, no `claude`) pauses the same way but errors the health row (#187) |
 | Retries | Next run only, no in-run retry or backoff. Per session, unbounded; per narrative, while the ledger hash is unmatched |
 | Spend cap | **None.** No cap on sessions, calls or tokens per run. Per run: one A1 call per uncached part (plus one merge) per new, failing or ≥ 25 %-grown session, one A2 call per declaring project whose ledger moved. A first run over a large backlog calls back to back until done or limited. On an API-key CLI this is uncapped metered spend |
 | Concurrency | Single-flight lock: one analysis run at a time (ADR-0038 §5) |

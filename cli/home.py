@@ -11,6 +11,7 @@ import sys
 from pathlib import Path
 
 INGEST, NIGHTLY = "com.hindsight.ingest", "com.hindsight.nightly"  # launchd labels
+TOKEN_VAR = "CLAUDE_CODE_OAUTH_TOKEN"  # the name the claude CLI reads
 
 
 def loopback_host(host):
@@ -44,6 +45,26 @@ def domain():
 
 def home():
     return Path(os.environ.get("HINDSIGHT_HOME") or Path.home() / ".hindsight")
+
+
+def oauth_token():
+    """The operator's `claude setup-token` token from <home>/.env, or None for
+    the CLI's ordinary login (#185). A file other users can reach is refused.
+    Messages name the file, never its content."""
+    path = home() / ".env"
+    try:
+        if path.stat().st_mode & 0o077:
+            print(f"{path} ignored: other users can access it — run chmod 600 on it",
+                  file=sys.stderr)
+            return None
+        text = path.read_text(encoding="utf-8")
+    except FileNotFoundError:
+        return None
+    except (OSError, UnicodeDecodeError) as e:
+        print(f"{path} ignored: {type(e).__name__}", file=sys.stderr)
+        return None
+    m = re.search(rf"^{TOKEN_VAR}=(.*)$", text, re.M)
+    return (m and m.group(1).strip().strip("'\"")) or None
 
 
 def log_to(name):

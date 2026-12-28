@@ -1,6 +1,6 @@
 # Variables, paths and secrets
 
-Hindsight reads **five** environment variables of its own or its host's (`HINDSIGHT_HOME`, `HINDSIGHT_TZ`, `HINDSIGHT_RAW_DAYS`, `CLAUDE_PLUGIN_DATA`, `CLAUDE_PLUGIN_ROOT`), relies on `PATH` to find `claude`, and has no config file of its own.
+Hindsight reads **five** environment variables of its own or its host's (`HINDSIGHT_HOME`, `HINDSIGHT_TZ`, `HINDSIGHT_RAW_DAYS`, `CLAUDE_PLUGIN_DATA`, `CLAUDE_PLUGIN_ROOT`), relies on `PATH` to find `claude`, and has one optional file of its own, `<home>/.env`, read for one token.
 Everything else is a hard-coded constant or a CLI flag. The secret surface is not "which env vars
 leak" but "which files get copied into the DB" — and, since a push to this repo is a deploy, "what
 must never be committed".
@@ -18,6 +18,7 @@ Rotation "re-install" means re-running `/hindsight:ops install`, which rewrites 
 | `CLAUDE_PLUGIN_DATA` | `analyze.DEFAULT_WORK_DIR` | server | env, set by Claude Code for the plugin (passed through by the `ops` skill); baked into the nightly plist at install if set | re-install | Unset, the work dir is `<plugin root>/local-data/analysis`, which a plugin update sweeps — cached model outputs are lost and paid for again. `install` warns |
 | `CLAUDE_PLUGIN_ROOT` | `hooks/hooks.json`, `skills/ops/SKILL.md`, `health.py` | server | set by Claude Code per plugin version | changes with each update | The health hook re-points `<home>/current` to it and kickstarts the listener |
 | `PATH` | `hindsight.plists`; `default_model_runner` resolves `claude` on it | server | installing shell's `PATH`, baked into the nightly plist | re-install | `claude` must resolve on it or every run pauses model work (`LimitExhausted`) |
+| `CLAUDE_CODE_OAUTH_TOKEN` | `home.oauth_token` → `default_model_runner` (#185) | server | `<home>/.env`, optional, written by the operator; absent = the CLI's ordinary login. Set only in the `claude -p` child's environment | yearly — [below](#the-nightlys-token) | **Secret**, plain text. Refused, with one stderr line per call, unless closed to group and others (`chmod 600`) |
 | `TMPDIR` | `analyze.MODEL_CWD` via `tempfile.gettempdir()` | server | env | — | None — locates the empty model working dir |
 | Listener port | `listener.py` `DEFAULT_PORT`, `--port` | server | constant `4318`; the plist passes no `--port`, and `install` cannot set one | — | Must match the operator's `OTEL_EXPORTER_OTLP_ENDPOINT`; a mismatch is silent telemetry loss |
 | Body cap | `listener.py` `MAX_BODY` | server | constant `8 MiB`: declared `Content-Length` over it is `413`; chunked or inflated gzip over it is a failed body (`200` + `partialSuccess`) (#34) | — | Low — a real batch is far smaller; an over-cap body is one stderr line and nothing stored |
@@ -55,6 +56,7 @@ Rotation "re-install" means re-running `/hindsight:ops install`, which rewrites 
 | `~/Library/LaunchAgents/com.hindsight.ingest.plist` | Absolute `sys.executable` + `<home>/current/cli/listener.py --log`; `RunAtLoad`, `KeepAlive`; `HINDSIGHT_HOME` if set | `/hindsight:ops install` |
 | `~/Library/LaunchAgents/com.hindsight.nightly.plist` | Absolute `sys.executable` + `<home>/current/cli/analyze.py --log`; 03:00; `PATH` and, if set, `HINDSIGHT_HOME`, `HINDSIGHT_TZ`, `HINDSIGHT_RAW_DAYS`, `CLAUDE_PLUGIN_DATA` | `/hindsight:ops install` |
 | `<home>/current` | Symlink to the live plugin root; both plists run through it | `install` (re-pointed), the health hook (re-pointed atomically on a plugin update), `uninstall` (removed) |
+| `<home>/.env` | Optional. `CLAUDE_CODE_OAUTH_TOKEN=…`, mode `0600` | Operator, by hand |
 | `<home>/logs/{listener,analyze}.log` | Process logs, mode `0600`, never rotated. `analyze.log` carries the first 80 chars of any rejected model output and the first 200 chars of a failed call's stderr | The job itself (`--log`, `home.log_to`, which recreates `logs/`) |
 | `<home>/logs/serve.log` | Request log of a views server started by `/hindsight:ops serve` or `open`, mode `0600` (tightened at each start), never rotated; a terminal-started one logs to its terminal. It is the **view-use record** (ticket 119): one stdlib line per request, local time without zone, path and full `?p=` query. Panel expansion is client-side `<details>` and is not recorded. Read with `grep '"GET '`. Also one `views server start pid N` line per launch and one `views server stop SIGTERM|SIGHUP pid N` line per signal stop (#130); a start with no stop line before the next means SIGKILL or a crash. Read with `grep 'views server'` | `hindsight.py` |
 | `$TMPDIR/hindsight-model-cwd/` | Empty working dir for every `claude -p` call | `default_model_runner` |
@@ -64,9 +66,9 @@ the health hook re-pointing `current`, upgrading Python means re-install. The ca
 
 ## Secrets
 
-Hindsight has none of its own — no API key (the model runs through the `claude` CLI's existing auth:
+Hindsight needs none of its own — no API key (the model runs through the `claude` CLI's existing auth:
 subscription login, or `ANTHROPIC_API_KEY` if the CLI is set up that way; Hindsight never reads it), no
-tokens, no signing keys. What it has is **other people's secrets copied in**. No row is redacted, and
+signing keys. It reads one if the operator supplies it: the nightly's token, below. What it always has is **other people's secrets copied in**. No row is redacted, and
 the DB and its sidecars are `0600` inside a `0700` Hindsight home (`home.private`), whatever the umask:
 
 | Where | What | How | Exposure |
@@ -81,8 +83,21 @@ the DB and its sidecars are `0600` inside a `0700` Hindsight home (`home.private
 | `<home>/logs/analyze.log` | Rejected-output heads, failed-call stderr heads | analysis run | Filesystem, `0600` |
 | `local-data/eval/` | what-pass extracts (the regression set's real inputs), run outputs, the Stage B dry-run material (`so-what/`) | `eval/*.py` | Filesystem, untracked |
 
+### The nightly's token
+
+The CLI's ordinary login has a fixed end date that use does not extend; when it passes, the nightly pauses every
+model call until `claude auth login`. `claude setup-token` issues a one-year token instead. To use it:
+
+1. Run `claude setup-token` in a terminal no agent session can read: it prints the token.
+2. Create the file closed, then paste the token in with an editor, not on a command line (shell history):
+   `(umask 077; touch ~/.hindsight/.env)`, one line, `CLAUDE_CODE_OAUTH_TOKEN=<token>`.
+
+The next model call picks it up; no re-install. To rotate, replace the line; to go back to the ordinary login,
+delete the file. Do not export the variable globally: it outranks the ordinary login, and sessions using it lose
+Remote Control and claude.ai connectors.
+
 **Rotation:** if `hindsight.db`, a backup of `<home>` or `local-data/` is ever copied off the machine or committed, treat
-every key in `~/.claude/settings*.json`, `~/.claude/mcp.json` and any workspace `.claude/settings.local.json`
+the token in `<home>/.env`, every key in `~/.claude/settings*.json`, `~/.claude/mcp.json` and any workspace `.claude/settings.local.json`
 / `.mcp.json` as exposed and rotate — and treat the transcripts as disclosed. Redaction does not recall a copy already taken: a backup made before v13 (`hindsight.db.pre-v*` included) still holds config secrets.
 
 **Client-side bundling:** the committed bundle (`cli/app/`, built from `ui/`) is the same for every

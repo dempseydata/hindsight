@@ -13,8 +13,8 @@ prompt on stdin, `capture_output`, `timeout=300`, `cwd=$TMPDIR/hindsight-model-c
 
 | | |
 | --- | --- |
-| Auth | None of Hindsight's own. The child uses whatever auth the `claude` CLI has — subscription login, or an API key if the CLI is set up that way |
-| Environment | Inherited whole from the parent (no `env=`): `PATH`, `TZ` (set from `HINDSIGHT_TZ`) and any `ANTHROPIC_*` variable in the shell or plist apply |
+| Auth | The token in `<home>/.env` if the operator put one there (#185). Otherwise the child uses whatever auth the `claude` CLI has — subscription login, or an API key if the CLI is set up that way |
+| Environment | Inherited whole from the parent, plus `CLAUDE_CODE_OAUTH_TOKEN` when `<home>/.env` holds one: `PATH`, `TZ` (set from `HINDSIGHT_TZ`) and any `ANTHROPIC_*` variable in the shell or plist apply |
 | What the flags remove | Every tool (`--tools ""`), every MCP server (`--strict-mcp-config`, no config given), every hook (`disableAllHooks`), and project `CLAUDE.md`/settings (the empty cwd) |
 | What they do not remove | The user's `~/.claude/CLAUDE.md` and user settings still load. `--bare` would drop them but also drops subscription auth (code comment, ADR-0003) |
 | Pin | `analyze.MODEL`; `eval/what_cases.json`, `eval/status_v2_cases.json` and `eval/cases.json` carry the same string |

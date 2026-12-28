@@ -110,7 +110,7 @@ from substrate import (  # noqa: E402
     derive_field_histogram, derive_tool_events, derive_usage, NotSynced, record_count)
 import extract  # noqa: E402
 from sunk_cost import PLUGINS_FILE, plugin_entries, scan_sunk_cost  # noqa: E402
-from home import home, log_to  # noqa: E402
+from home import TOKEN_VAR, home, log_to, oauth_token  # noqa: E402
 from schema import SCHEMA, init_db, store_blob  # noqa: E402  #114: the store's own module, re-exported
 from capture import (REWRITTEN, capture, now as stamp, transcript_key,  # noqa: E402
                      write_health)
@@ -1230,9 +1230,12 @@ LIMIT_RE = re.compile(r"you.ve (?:hit|reached) your|usage limit reached|spend li
 
 def default_model_runner(prompt, model=MODEL):  # model: eval/run_v2.py's comparison override
     MODEL_CWD.mkdir(exist_ok=True)
+    token = oauth_token()
+    env = {**os.environ, TOKEN_VAR: token} if token else None  # None: inherit, the CLI's login
     try:
         r = subprocess.run(["claude", "-p", "--model", model, *MODEL_FLAGS], input=prompt,
-                           capture_output=True, text=True, timeout=CALL_TIMEOUT, cwd=MODEL_CWD)
+                           capture_output=True, text=True, timeout=CALL_TIMEOUT, cwd=MODEL_CWD,
+                           env=env)
     except subprocess.TimeoutExpired:
         print(f"model call timed out after {CALL_TIMEOUT}s", file=sys.stderr)
         return None

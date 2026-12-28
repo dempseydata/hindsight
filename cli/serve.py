@@ -647,7 +647,7 @@ def how_json(conn, project, projects_dir):
                         "first": local_day(a["first_seen"]), "last": local_day(a["last_seen"]),
                         "markers": {k: s[k] for k in how.MARKER_KEYS if s[k]}}
                        for s, a in zip(dec["stages"], d["summary"])],
-            "off_script": [{k: o[k] for k in ("kind", "name", "count")} for o in d["off_script"]],
+            "off_script": [{k: o[k] for k in ("kind", "name", "count", "sessions")} for o in d["off_script"]],
             "boundaries": d["boundaries"],
             "tally": {"sessions": len(d["sessions"]), "trail": len(trail),
                       "days": len({local_day(e["at"]) for e in trail}),

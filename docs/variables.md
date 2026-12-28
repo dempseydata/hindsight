@@ -108,7 +108,8 @@ view and carries no data; its `index.html` gets `tokens.css` inlined per request
 sections — prose derived from transcripts), `/api/where` (tool, lens, session, subagent, model,
 latency, hook, retry, MCP-connection rows; `errs` with the verbatim error text above; sunk-cost plugin
 and skill names with tokens; medians; coverage), `/api/how?p=` (the chosen project's declaration,
-runs, sessions and status narrative). No key, token or path constant exists to
+runs, sessions, status narrative, and off-script items, each with its sessions' ids, days, audit titles and
+skill and command names). No key, token or path constant exists to
 bundle; `error_text` is the one served field that can carry a path or a secret. `serve.py` has no auth, so any local process that can reach `127.0.0.1:8321` can read it; a non-loopback `Host` (DNS rebinding) is refused.
 
 ## Pre-go-live checklist

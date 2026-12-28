@@ -3,7 +3,7 @@ import { CalendarDays, CircleHelp } from "lucide-react"
 import { Badge } from "@/components/Badge"
 import { Flagged, OnsetMarker } from "@/components/Flagged"
 import { DATA, addDays, fmt, inWin, toggleDay } from "@/lib/filter"
-import { FIRST, backlog, dayCounts, dayValue, entry, figures, inView, type Key, type Row } from "@/lib/what"
+import { FIRST, backlog, dayCounts, dayValue, entry, figures, inView, noEntry, type Key, type Row } from "@/lib/what"
 import { cn } from "@/lib/utils"
 import { Delta, Spark } from "@/components/Spark"
 
@@ -167,6 +167,7 @@ function Inline({ s }: { s: string }) {
 
 function Ledger({ vis }: { vis: Row[] }) {
   const want = decodeURIComponent(location.hash.slice(1))
+  const why = noEntry(want)
   const anchored = useRef(false)
   const found = !!want && vis.some(r => r.id === want && !r.lost && !r.empty && !r.pend && !r.fail)
   useEffect(() => {
@@ -187,7 +188,8 @@ function Ledger({ vis }: { vis: Row[] }) {
       </div>
       <div id="ledger">
         {out.length ? out : <p className="px-4 py-3 text-sm text-ink2">no sessions in this window</p>}
-        {want && !found && <p className="px-4 py-3 text-sm text-ink2">{`session ${want} is outside the current filter — widen the window or project chips`}</p>}
+        {want && !found && <p className="px-4 py-3 text-sm text-ink2">{why ? `session ${want} has no entry to open: ${why}`
+          : `session ${want} is outside the current filter — widen the window or project chips`}</p>}
       </div>
     </section>
   )

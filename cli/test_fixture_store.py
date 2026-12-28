@@ -136,6 +136,12 @@ class FixtureStoreTest(unittest.TestCase):
         off = {r["hue"] for r in j["runs"] if r["stage"] == "off-script"}
         self.assertEqual(off, {"stage-off"})                      # H4: off-script marks
         self.assertEqual(list(j["boundaries"]), ["/clear"])
+        items = {o["name"]: o for o in j["off_script"]}           # #194: each with its sessions
+        self.assertEqual(items["/tidy"]["sessions"][:2], [
+            {"id": "fx0243", "day": "2026-06-30", "title": "Fixture work item 243 on atlas", "steps": ["tidy"]},
+            {"id": "fx0221", "day": "2026-06-19", "title": None, "steps": ["tidy", "tdd"]}])
+        self.assertEqual(items["notes/scratch.md"]["sessions"], [
+            {"id": "fx0341", "day": "2026-08-19", "title": "Fixture work item 341 on atlas", "steps": []}])
         nar = j["narrative"]
         self.assertEqual(dict(nar["groups"])["Superseded"], ["Batch export (Jun 1) → streamed export (Jul 2)"])
         self.assertTrue(nar["stale"])

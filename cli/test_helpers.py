@@ -409,7 +409,8 @@ def build_fixture_store(root, backlog=True, breakage=False, flags=False):
                 if p == "delta" and name == "pr-review":
                     name = "inspect"   # Code review stays unobserved
                 grains.append((sid, "/clear", f"{day}T14:30:00Z"))   # a session boundary
-                grains += [(sid, f"/{name}", f"{day}T14:4{x}:00Z") for x in range(3)]
+                if k != 341:   # the write-only session: no skills or commands
+                    grains += [(sid, f"/{name}", f"{day}T14:4{x}:00Z") for x in range(3)]
             # status and entry
             pending = backlog and day > "2026-08-27"
             if k == 3:
@@ -451,6 +452,9 @@ def build_fixture_store(root, backlog=True, breakage=False, flags=False):
     conn.executemany("INSERT INTO audit VALUES (?, ?, ?, ?, 'what-v1', 'fixture-model', ?)", audit)
     conn.execute("UPDATE sessions SET status = 'pending' WHERE id NOT IN"
                  " (SELECT session_id FROM audit) AND status = 'done'")
+    # its edits are one off-script write path (#194)
+    conn.execute("UPDATE tool_events SET file_path = ? WHERE session_id = 'fx0341' AND name = 'Edit'",
+                 (str(projects_dir / "atlas" / "notes" / "scratch.md"),))
     if breakage:
         conn.execute("INSERT INTO breakage (at, tier, condition, old_version, new_version, key,"
                      " old_share, new_share, since) VALUES ('2026-08-30T07:00:00Z', 'problem', 1,"

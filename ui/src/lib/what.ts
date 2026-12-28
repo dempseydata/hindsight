@@ -31,6 +31,13 @@ export function initWhat(rows: Row[]) {
 
 const trivial = (r: Row) => !!(full[r.id] ?? r).skip
 export const entry = (r: Row): Row => r.cont ? { ...full[r.id], d: r.d, cont: r.cont } : r
+// why a session has no entry to open, whatever the filter; null when it has one or is unknown
+export const noEntry = (id: string) => {
+  const r = full[id]
+  return !r ? null : r.skip ? "trivial, so nothing was written" : r.empty ? "empty, nothing to analyze"
+    : r.lost ? "transcript pruned before analysis" : r.fail ? "analysis failed 3 runs running"
+    : r.pend ? "not yet analyzed" : null
+}
 const secN = (r: Row, name: string) => r.sections?.find(s => s.name === name)?.n ?? 0
 const counts = (r: Row): Counts => ({ actions: secN(r, "Did"), decisions: secN(r, "Decided"), adrs: r.adr || 0 })
 const add = (to: Counts, r: Row) => {

@@ -298,7 +298,7 @@ A card with a `well` column head (mono uppercase `ink3`), day rows as `well` mon
 12px text, `well` head row in mono uppercase `ink3`, `line` row dividers, numeric columns right-aligned in tabular mono, a missing value an em dash, errors in `problem` and a zero error in `ink3`. League rows are disclosure rows that hover to `well` and open to a `well` detail block.
 
 ### Stage Panels and Runs (How)
-*The chassis that marks stage identity.* Stage panels are `panel` blocks, 1px `line`, `rounded-md`, with a 3px stage-hue left rule; a stage with nothing observed goes dashed and shows a hatched swatch with "nothing observed". The Status panel takes the current run's hue (dashed `stage-off` with none). Run cards are `rounded-lg` cards with the same left rule, a 13rem identity column and a body; the newest run wears the `now` badge.
+*The chassis that marks stage identity.* Stage panels are `panel` blocks, 1px `line`, `rounded-md`, with a 3px stage-hue left rule; a stage with nothing observed goes dashed and shows a hatched swatch with "nothing observed". The Status panel takes the current run's hue (dashed `stage-off` with none). Run cards are `rounded-lg` cards with the same left rule, a 13rem identity column and a body; the newest run wears the `now` badge. The off-script card keeps its list closed; each item is a native disclosure row in mono `ink2` that opens to its sessions: day, title as an `accent` link, steps joined by arrows.
 
 ### Breakage Banner
 A card-styled line under the synced line: a mono tier tag (`problem` on `problem-tint`, or the neutral chip for informational), the bold heading, the text and the acknowledge command in mono.

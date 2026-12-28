@@ -293,17 +293,109 @@ class Trail(unittest.TestCase):
         # stated-process summary above is untouched by them
         self.assertEqual([(r["stage"], r["end"]) for r in data["runs"]], [("Plan", "2026-08-03")])
         self.assertEqual(data["run_detail"][0]["minor"], {"Build": 2, how.OFF_SCRIPT: 2})
+        s2 = [{"id": "s2", "day": "2026-08-03", "title": None,
+               "steps": ["mattpocock-skills:implement", "ponytail:ponytail-review"]}]
         self.assertEqual(data["off_script"], [
             {"kind": "skill", "name": "ponytail:ponytail-review", "count": 1,
-             "first_seen": "2026-08-03T10:30:00Z", "last_seen": "2026-08-03T10:30:00Z"},
+             "first_seen": "2026-08-03T10:30:00Z", "last_seen": "2026-08-03T10:30:00Z",
+             "sessions": s2},
             {"kind": "write", "name": "README.md", "count": 1,
-             "first_seen": "2026-08-03T10:40:00Z", "last_seen": "2026-08-03T10:40:00Z"}])
+             "first_seen": "2026-08-03T10:40:00Z", "last_seen": "2026-08-03T10:40:00Z",
+             "sessions": s2}])
 
     def test_unknown_project_is_empty_not_error(self):
         data = how.how_data(self.conn, "nope", self.root)
         self.assertEqual(data["trail"], [])
         # no folder, so no local file: the (here unresolvable) master decides
         self.assertEqual(data["declaration"]["state"], "invalid")
+
+
+class OffScriptSessions(unittest.TestCase):
+    """#194: each off-script item carries the sessions it appeared in."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.root = Path(self.tmp.name)
+        self.conn = analyze.init_db(self.root / "h.db")
+        (self.root / "proj").mkdir()
+        self.declare(VALID)
+
+    def tearDown(self):
+        self.conn.close()
+        self.tmp.cleanup()
+
+    def declare(self, text):
+        (self.root / "proj" / "local-process.md").write_text(text)
+
+    def session(self, sid, day, *events, title=None, project="proj"):
+        """events: (HH:MM, kind, name), a write's name relative to its root."""
+        self.conn.execute("INSERT INTO sessions (id, project, transcript_path, date, status)"
+                          " VALUES (?, ?, 'x', ?, 'done')", (sid, project, day))
+        if title:
+            self.conn.execute("INSERT INTO audit (session_id, project, skip, markdown, prompt_version,"
+                              " model) VALUES (?, ?, 0, ?, 'v', 'm')", (sid, project, f"### {title}\n"))
+        for hm, kind, name in events:
+            at = f"{day}T{hm}:00Z"
+            if kind == "command":
+                self.conn.execute("INSERT INTO command_grains (session_id, command, at)"
+                                  " VALUES (?, ?, ?)", (sid, name, at))
+            else:
+                self.conn.execute(
+                    "INSERT INTO tool_events (session_id, name, at, file_path, consumer_type, consumer)"
+                    " VALUES (?, ?, ?, ?, ?, ?)",
+                    (sid, "Skill", at, None, "skill", name) if kind == "skill" else
+                    (sid, "Write", at, f"{self.root}/{name}", "builtin", "Write"))
+
+    def off(self):
+        return {o["name"]: o for o in how.how_data(self.conn, "proj", self.root)["off_script"]}
+
+    def test_each_session_once_newest_first(self):
+        self.session("old", "2026-08-01", ("10:00", "command", "/tidy"), title="Oldest")
+        self.session("late", "2026-08-02", ("15:00", "command", "/tidy"), ("15:05", "command", "/tidy"),
+                     ("15:10", "command", "/tidy"), title="Afternoon")
+        # its first /tidy is the day's last, but its trail opened first
+        self.session("early", "2026-08-02", ("10:00", "command", "/implement"),
+                     ("16:00", "command", "/tidy"))
+        tidy = self.off()["/tidy"]
+        self.assertEqual(tidy["count"], 5)
+        self.assertEqual([(s["id"], s["day"], s["title"]) for s in tidy["sessions"]], [
+            ("late", "2026-08-02", "Afternoon"), ("early", "2026-08-02", None),
+            ("old", "2026-08-01", "Oldest")])
+
+    def test_steps_are_the_whole_sessions_in_trail_order(self):
+        self.session("s", "2026-08-01", ("09:00", "command", "/clear"),
+                     ("10:00", "command", "/implement"), ("10:01", "skill", "implement"),
+                     ("10:02", "write", "proj/build/x.py"), ("10:03", "skill", "implement"),
+                     ("10:05", "skill", "ponytail:ponytail-review"), ("10:10", "command", "/compact"),
+                     ("10:20", "skill", "implement"), ("10:30", "command", "/wayfinder"))
+        # /clear and /compact are unclaimed boundaries; VALID claims wayfinder under Plan
+        self.assertEqual(self.off()["ponytail:ponytail-review"]["sessions"][0]["steps"],
+                         ["implement", "ponytail:ponytail-review", "implement", "wayfinder"])
+        self.declare(VALID.replace("wayfinder, ", ""))
+        self.assertEqual(self.off()["ponytail:ponytail-review"]["sessions"][0]["steps"],
+                         ["implement", "ponytail:ponytail-review", "implement"])
+
+    def test_a_session_of_writes_alone_has_no_steps(self):
+        self.session("s", "2026-08-01", ("09:00", "command", "/clear"), ("10:00", "write", "proj/README.md"))
+        self.assertEqual(self.off()["README.md"]["sessions"],
+                         [{"id": "s", "day": "2026-08-01", "title": None, "steps": []}])
+
+    def test_worktree_and_renamed_sessions_appear_under_the_project(self):
+        self.session("w", "2026-08-03", ("10:00", "write", "proj/.claude/worktrees/feat/README.md"),
+                     project="proj--claude-worktrees-feat")
+        self.session("r", "2026-08-01", ("10:00", "write", "was-proj/README.md"))
+        self.conn.execute("UPDATE sessions SET folder_identity = 7 WHERE id = 'r'")
+        self.conn.executemany("INSERT INTO project_presence (folder_identity, name, first_seen,"
+                              " last_seen, present) VALUES (7, ?, ?, ?, ?)",
+                              [("was-proj", "2026-07-01T00:00:00Z", "2026-08-01T00:00:00Z", 0),
+                               ("proj", "2026-08-02T00:00:00Z", "2026-08-05T00:00:00Z", 1)])
+        self.assertEqual([s["id"] for s in self.off()["README.md"]["sessions"]], ["w", "r"])
+
+    def test_no_valid_declaration_no_list(self):
+        self.session("s", "2026-08-01", ("10:00", "command", "/tidy"))
+        for text in ("none\n", "---\nstages:\n  - nam: X\n---\n"):
+            self.declare(text)
+            self.assertEqual(self.off(), {}, text)
 
 
 class Resolution(unittest.TestCase):
@@ -549,6 +641,12 @@ class Narrative(unittest.TestCase):
         changed = [{**self.d["runs"][0], "titles": ["changed"]}, *self.d["runs"][1:]]
         self.assertNotEqual(how.ledger_hash(self.d),
                             how.ledger_hash({**self.d, "runs": changed}))
+
+    def test_ledger_hash_is_unmoved_by_the_off_script_sessions(self):
+        """#194: the hash this store gave before the drill existed, so no
+        stored narrative goes stale. A change here re-runs every narrative."""
+        self.assertEqual(how.ledger_hash(self.d),
+                         "2c5c7bf57e28624975cd1e0665103e93b679d13fd2a4926281b5fd45ef7b06eb")
 
     def test_adr_status_edit_rekeys_the_narrative(self):
         """#96, ADR-0035 §3: the ADR headers are the narrative's second input,

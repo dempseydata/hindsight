@@ -1,6 +1,6 @@
 """Seam tests for `/hindsight:ops` (ticket #83, ADR-0036): `hindsight.main(argv)`
 with a temp HOME (so Hindsight home and ~/Library/LaunchAgents are temp too)
-and stub `launchctl` / `open` executables on PATH that record their argv.
+and stub `launchctl` / `open` / `pkill` executables on PATH that record their argv.
 Asserts on what the operator can observe: files, the symlink, stdout, the
 exit code and the launchctl calls."""
 import contextlib
@@ -30,7 +30,7 @@ class OpsTest(unittest.TestCase):
         self.user = self.tmp / "user"
         bin_ = self.tmp / "bin"
         bin_.mkdir()
-        for name in ("launchctl", "open"):
+        for name in ("launchctl", "open", "pkill"):
             (bin_ / name).write_text(STUB)
             (bin_ / name).chmod(0o755)
         self.calls_file = self.tmp / "calls"
@@ -42,6 +42,9 @@ class OpsTest(unittest.TestCase):
         patcher = mock.patch.dict(os.environ, env, clear=True)
         patcher.start()
         self.addCleanup(patcher.stop)
+        port = mock.patch.object(hindsight, "SERVE_PORT", self.free_port())
+        port.start()   # so a real server on :8321 is never probed or stopped
+        self.addCleanup(port.stop)
         self.home = self.user / ".hindsight"
         self.agents = self.user / "Library" / "LaunchAgents"
 
@@ -59,7 +62,7 @@ class OpsTest(unittest.TestCase):
 
     # install
 
-    def test_install_writes_both_jobs_against_current_with_this_interpreter(self):
+    def test_install_writes_the_jobs_against_current_with_this_interpreter(self):
         code, _ = self.run_ops("install")
         self.assertEqual(code, 0)
         self.assertEqual((self.home / "current").resolve(), ROOT)
@@ -75,10 +78,15 @@ class OpsTest(unittest.TestCase):
         self.assertNotIn("KeepAlive", nightly)  # a scheduled invocation, not a daemon
         # launchd's default PATH lacks `claude`; the installing shell's is baked in
         self.assertEqual(nightly["EnvironmentVariables"]["PATH"], os.environ["PATH"])
-        for p in (ingest, nightly):  # the job opens its own log, never launchd
+        views = self.plist("com.hindsight.views")
+        self.assertEqual(views["ProgramArguments"],
+                         [sys.executable, str(self.home / "current" / "cli" / "serve.py"), "--log"])
+        self.assertTrue(views["RunAtLoad"])
+        self.assertNotIn("KeepAlive", views)  # no database yet means exit, not a loop (#190)
+        for p in (ingest, nightly, views):  # the job opens its own log, never launchd
             self.assertNotIn("StandardOutPath", p)
         domain = f"gui/{os.getuid()}"
-        for label in ("com.hindsight.ingest", "com.hindsight.nightly"):
+        for label in ("com.hindsight.ingest", "com.hindsight.nightly", "com.hindsight.views"):
             self.assertIn(f"launchctl bootstrap {domain} {self.agents / (label + '.plist')}",
                           self.calls())
 
@@ -91,7 +99,8 @@ class OpsTest(unittest.TestCase):
         self.assertEqual(code, 0)
         self.assertEqual({p.name: p.read_bytes() for p in self.agents.iterdir()}, first)
         self.assertEqual(sorted(first), ["com.hindsight.ingest.plist",
-                                         "com.hindsight.nightly.plist"])
+                                         "com.hindsight.nightly.plist",
+                                         "com.hindsight.views.plist"])
 
     def test_install_bakes_the_pinned_environment_into_the_jobs(self):
         os.environ.update(HINDSIGHT_TZ="Asia/Tokyo", CLAUDE_PLUGIN_DATA=str(self.tmp / "data"),
@@ -102,7 +111,35 @@ class OpsTest(unittest.TestCase):
                          ("Asia/Tokyo", str(self.tmp / "data"), str(self.tmp / "elsewhere")))
         self.assertEqual(self.plist("com.hindsight.ingest")["EnvironmentVariables"]
                          ["HINDSIGHT_HOME"], str(self.tmp / "elsewhere"))
+        self.assertEqual(self.plist("com.hindsight.views")["EnvironmentVariables"],
+                         {"HINDSIGHT_TZ": "Asia/Tokyo", "HINDSIGHT_HOME": str(self.tmp / "elsewhere")})
         self.assertTrue((self.tmp / "elsewhere" / "current").is_symlink())
+
+    def test_install_stops_a_detached_views_server_before_loading_the_job(self):
+        self.run_ops("install")
+        calls = self.calls()
+        pkill = next(i for i, c in enumerate(calls) if c.startswith("pkill "))
+        load = next(i for i, c in enumerate(calls)
+                    if c.startswith("launchctl bootstrap") and "views" in c)
+        self.assertLess(pkill, load)
+
+    def test_the_stop_pattern_matches_what_serve_starts_and_nothing_on_another_port(self):
+        with mock.patch.object(hindsight.subprocess, "Popen") as popen:
+            popen.return_value.pid = 1
+            self.run_ops("serve")
+        started = " ".join(popen.call_args[0][0])
+        self.run_ops("uninstall")
+        pattern = next(c for c in self.calls() if c.startswith("pkill ")).split(" -f ")[1]
+        self.assertRegex(started, pattern)
+        self.assertNotRegex(started + "9", pattern)
+
+    def test_install_warns_when_the_port_stays_taken(self):
+        with mock.patch.object(hindsight, "http_up", return_value=True), \
+                mock.patch.object(hindsight.time, "sleep"):
+            code, out = self.run_ops("install")
+        self.assertEqual(code, 0)
+        self.assertIn("warning: something else still answers", out)
+        self.assertTrue((self.agents / "com.hindsight.views.plist").exists())
 
     def test_install_bakes_the_raw_limit_into_the_nightly_only_when_set(self):
         self.run_ops("install")
@@ -171,6 +208,7 @@ class OpsTest(unittest.TestCase):
         bootouts = [c for c in self.calls() if c.startswith("launchctl bootout")]
         self.assertTrue(any("com.hindsight.ingest" in c for c in bootouts[-2:]))
         self.assertTrue(any("com.hindsight.nightly" in c for c in bootouts[-2:]))
+        self.assertTrue(any("com.hindsight.views" in c for c in bootouts[-3:]))
 
     # start / stop / serve / open
 
@@ -229,8 +267,12 @@ class OpsTest(unittest.TestCase):
         with mock.patch.object(hindsight, "SERVE_PORT", self.free_port()):
             self.run_ops("serve")
             self.run_ops("serve")
-        starts = [l for l in (self.home / "logs" / "serve.log").read_text().splitlines()
-                  if " views server start " in l]
+        log = self.home / "logs" / "serve.log"
+        for _ in range(100):   # each server writes its own start line, then exits: no database
+            if log.read_text().count("no database") == 2:
+                break
+            time.sleep(0.1)
+        starts = [l for l in log.read_text().splitlines() if " views server start " in l]
         self.assertEqual(len(starts), 2)
         for line in starts:
             self.assertRegex(line, r"^\d{4}-\d\d-\d\d \d\d:\d\d:\d\d views server start pid \d+$")

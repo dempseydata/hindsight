@@ -12,7 +12,7 @@ There are no roles, claims, tokens, cookies or logins. One macOS user owns the r
 | Health hook (F6) | `health.py`, synchronous at SessionStart, 5 s | Read-only (`mode=ro`, path quoted) | Re-points `<home>/current`; `launchctl print` and `kickstart -k` of the listener |
 | Server (F4) | `serve.py` on `127.0.0.1:8321` | Read-only (`mode=ro`, path quoted) | Reads every DB project's `local-process.md`, the house master named in `~/.claude/CLAUDE.md`, the chosen project's `docs/adr/*.md` (and runs `git log` on them), `design/tokens.css`, the committed bundle `cli/app/*` |
 | Listener (F1) | `listener.py` on `127.0.0.1:4318`, the one background process | Writes `otel_events`, `otel_metrics`, `health` only; creates the db file if absent | — |
-| Ops command (F5) | `hindsight.py`, run by the user-invoked `/hindsight:ops` skill (`disable-model-invocation`) | None — `install --from` moves a v1 database file into Hindsight home, once, after booting out both jobs; nothing deletes it | Writes both plists and `<home>/current`, runs `launchctl`, starts `serve.py` detached; reads `~/.claude/settings.json` to list v1 hook entries, never writes it; `GET /` on the views server |
+| Ops command (F5) | `hindsight.py`, run by the user-invoked `/hindsight:ops` skill (`disable-model-invocation`) | None — `install --from` moves a v1 database file into Hindsight home, once, after stopping all three jobs; nothing deletes it | Writes the three plists and `<home>/current`, runs `launchctl`, starts `serve.py` detached and stops it with `pkill` (own user, exact command line); reads `~/.claude/settings.json` to list v1 hook entries, never writes it; `GET /` on the views server |
 | Model | `claude -p` subprocess of the analysis run: `--tools ""`, `--strict-mcp-config`, hooks disabled, a fixed empty cwd | None — its stdout is data, gated before write | Receives the extract (tool results excluded, ADR-0002) and the run ledger + ADR headers; its own transcript lands under `~/.claude/projects/` and is captured |
 | Git pre-commit hook | `.githooks/pre-commit`, opt-in per clone via `git config core.hooksPath .githooks` | — | Runs `claude plugin validate`; refuses staged additions matching `.githooks/denylist.txt` or the private-name list kept outside the repo |
 | Public repo reader | Anyone on GitHub | None | Everything in git history; never `local-data/` |
@@ -41,7 +41,7 @@ There are no roles, claims, tokens, cookies or logins. One macOS user owns the r
 | Analysis work dir (extracts, model cache): `$CLAUDE_PLUGIN_DATA/analysis`, else `local-data/analysis` | Analysis run | Analysis run; growth and compaction unlink per-session files |
 | `local-data/` (backfill, eval material, a working-copy work dir) | Importer, analysis run, `eval/` | Analysis run, `eval/`; gitignored |
 | `~/Library/LaunchAgents/com.hindsight.*.plist` | launchd | `/hindsight:ops install` / `uninstall` |
-| launchd jobs `gui/<uid>/com.hindsight.{ingest,nightly}` | Health hook (`print`) | Ops command (`bootstrap`/`bootout`); health hook (`kickstart -k` ingest) |
+| launchd jobs `gui/<uid>/com.hindsight.{ingest,nightly,views}` | Health hook (`print`, ingest and nightly) | Ops command (`bootstrap`/`bootout`); health hook (`kickstart -k` ingest and views) |
 
 No row-level security: SQLite has none and there is one owner.
 

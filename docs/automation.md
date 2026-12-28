@@ -91,7 +91,7 @@ uncommitted.
 | Control | Where |
 | --- | --- |
 | Approval gate | None per call; the operator's gate is installing the job at all |
-| Kill switch | `/hindsight:ops uninstall` removes both launchd jobs (the database stays); `stop` stops only the listener. No in-app toggle. Removing `claude` from the baked `PATH` pauses model calls without stopping the mechanical run; disabling the plugin stops the hooks |
+| Kill switch | `/hindsight:ops uninstall` removes the launchd jobs (the database stays); `stop` stops only the listener. No in-app toggle. Removing `claude` from the baked `PATH` pauses model calls without stopping the mechanical run; disabling the plugin stops the hooks |
 | Rate limit | The CLI's own limit; `LimitExhausted` is the designed pause, not an error. Its subclass `OperatorNeeded` (login or token refused, no `claude`) pauses the same way but errors the health row (#187) |
 | Retries | Next run only, no in-run retry or backoff. Per session, unbounded; per narrative, while the ledger hash is unmatched |
 | Spend cap | **None.** No cap on sessions, calls or tokens per run. Per run: one A1 call per uncached part (plus one merge) per new, failing or ≥ 25 %-grown session, one A2 call per declaring project whose ledger moved. A first run over a large backlog calls back to back until done or limited. On an API-key CLI this is uncapped metered spend |

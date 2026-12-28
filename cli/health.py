@@ -12,7 +12,8 @@ Otherwise one JSON `systemMessage` line, shown to the operator only:
   starting) more recently than capture captured anything for it.
 
 When `current` does not resolve to ${CLAUDE_PLUGIN_ROOT} it is re-pointed
-and the listener kickstarted, so a plugin update takes effect here. Reads
+and the listener and views server kickstarted, so a plugin update takes
+effect here. The views server being off is never reported (#124). Reads
 the store read-only, never migrates it, and never raises. Held sessions are
 a designed skip and stay silent (ADR-0039 §5).
 """
@@ -27,7 +28,7 @@ from pathlib import Path
 from urllib.parse import quote  # not Path.as_uri: it imports urllib.request, ~60 ms
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from home import INGEST, NIGHTLY, PAUSED, domain, home  # noqa: E402
+from home import INGEST, NIGHTLY, PAUSED, VIEWS, domain, home  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent.parent  # the plugin root, if the env has none
 TIMEOUT = 0.05  # stdin: the payload is already written when the hook starts
@@ -66,7 +67,8 @@ def repoint(root):
     tmp.unlink(missing_ok=True)
     tmp.symlink_to(root)
     os.replace(tmp, current)  # atomic: a concurrent SessionStart sees old or new
-    launchctl("kickstart", "-k", f"{domain()}/{INGEST}")
+    for label in (INGEST, VIEWS):   # both outlive an update; a job not loaded just fails
+        launchctl("kickstart", "-k", f"{domain()}/{label}")
     return []
 
 

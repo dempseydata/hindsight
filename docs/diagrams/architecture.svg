@@ -833,8 +833,8 @@ rect.c-bg-rect { fill: var(--bg); }
         <text x="790" y="718" class="t-external" font-size="7" text-anchor="middle">outbound</text>
         </g>
 
-        <g id="node-serve" data-node-id="serve" data-node-label="Views server" tabindex="0" role="button" aria-label="Focus Views server, 127.0.0.1:8321, read-only, Operator's Mac (loopback only)" aria-pressed="false" data-node-kind="frontend" data-node-sublabel="127.0.0.1:8321, read-only" data-node-tag="on demand" data-node-context="Operator's Mac (loopback only)">
-          <title>Views server · 127.0.0.1:8321, read-only · Operator's Mac (loopback only) · on demand</title>
+        <g id="node-serve" data-node-id="serve" data-node-label="Views server" tabindex="0" role="button" aria-label="Focus Views server, 127.0.0.1:8321, read-only, Operator's Mac (loopback only)" aria-pressed="false" data-node-kind="frontend" data-node-sublabel="127.0.0.1:8321, read-only" data-node-tag="launchd at login" data-node-context="Operator's Mac (loopback only)">
+          <title>Views server · 127.0.0.1:8321, read-only · Operator's Mac (loopback only) · launchd at login</title>
           <rect x="1040" y="230" width="180" height="70" rx="8" class="c-mask"/>
           <rect x="1040" y="230" width="180" height="70" rx="8" class="c-frontend" data-animate="node" style="--step: 10; --flow-node-name: archify-relay-node-5;" stroke-width="1.5"/>
           <g aria-hidden="true" data-semantic-sigil="frontend" class="semantic-sigil s-frontend" transform="translate(1046 236) scale(0.6875)">
@@ -845,7 +845,7 @@ rect.c-bg-rect { fill: var(--bg); }
           </g>
           <text data-node-label="" x="1130" y="263" class="t-primary" font-size="11" font-weight="600" text-anchor="middle">Views server</text>
         <text x="1130" y="279" class="t-muted" font-size="9" text-anchor="middle">127.0.0.1:8321, read-only</text>
-        <text x="1130" y="292" class="t-frontend" font-size="7" text-anchor="middle">on demand</text>
+        <text x="1130" y="292" class="t-frontend" font-size="7" text-anchor="middle">launchd at login</text>
         </g>
 
         <g id="node-browser" data-node-id="browser" data-node-label="Browser" tabindex="0" role="button" aria-label="Focus Browser, /what  /where  /how, Operator's Mac (loopback only)" aria-pressed="false" data-node-kind="external" data-node-sublabel="/what  /where  /how" data-node-context="Operator's Mac (loopback only)">

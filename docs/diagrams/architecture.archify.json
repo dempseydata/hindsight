@@ -23,7 +23,7 @@
       "sources": [ { "path": "cli/hindsight.py", "line": 63, "end_line": 66, "label": "nightly plist" }, { "path": "cli/analyze.py", "line": 1988, "end_line": 2011 }, { "path": "cli/analyze.py", "line": 2088, "end_line": 2104, "label": "ordered jobs" } ] },
     { "id": "model", "type": "external", "label": "Model provider", "sublabel": "claude -p, Haiku 4.5", "tag": "outbound", "pos": [700, 660], "size": [180, 66],
       "sources": [ { "path": "cli/analyze.py", "line": 1622, "end_line": 1656, "label": "no tools, no MCP, no hooks" }, { "path": "cli/analyze.py", "line": 205, "end_line": 205, "label": "model pin" } ] },
-    { "id": "serve", "type": "frontend", "label": "Views server", "sublabel": "127.0.0.1:8321, read-only", "tag": "on demand", "pos": [1040, 230], "size": [180, 70],
+    { "id": "serve", "type": "frontend", "label": "Views server", "sublabel": "127.0.0.1:8321, read-only", "tag": "launchd at login", "pos": [1040, 230], "size": [180, 70],
       "sources": [ { "path": "cli/serve.py", "line": 862, "end_line": 886, "label": "routes + loopback bind" }, { "path": "cli/serve.py", "line": 94, "end_line": 98, "label": "db opened mode=ro" }, { "path": "cli/serve.py", "line": 743, "end_line": 743 } ] },
     { "id": "browser", "type": "external", "label": "Browser", "sublabel": "/what  /where  /how", "pos": [1040, 60], "size": [180, 66],
       "sources": [ { "path": "cli/serve.py", "line": 862, "end_line": 874 } ] },
@@ -51,7 +51,7 @@
   ],
   "cards": [
     { "dot": "rose", "title": "The one outbound path", "items": ["Only the nightly run leaves the machine: claude -p under the operator's subscription", "The child gets --tools \"\", --strict-mcp-config and disableAllHooks, from an empty cwd", "Both servers bind 127.0.0.1; Python makes no other network call"] },
-    { "dot": "cyan", "title": "Who runs when", "items": ["Hooks fire per session; capture is async, the health check is sync with a 5 s cap", "launchd keeps the listener alive and starts the nightly run at 03:00", "The views server runs only after ops serve or open, with no plist"] },
+    { "dot": "cyan", "title": "Who runs when", "items": ["Hooks fire per session; capture is async, the health check is sync with a 5 s cap", "launchd keeps the listener alive and starts the nightly run at 03:00", "launchd starts the views server at login; ops serve or open start it when it is down"] },
     { "dot": "slate", "title": "Left out", "items": ["The nightly sweep also re-reads transcripts to catch missed hook firings", "Backstop, sunk-cost scan and the how view's git log reads are not drawn", "OTel export is opt-in, set in Claude Code's own settings"] }
   ]
 }

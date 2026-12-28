@@ -199,7 +199,7 @@ class HealthCheckTest(unittest.TestCase):
         self.env["PATH"] = str(self.root)  # no launchctl anywhere
         self.assertIn("not installed", self.message(self.check()))
 
-    def test_a_differing_current_is_repointed_and_the_listener_kickstarted(self):
+    def test_a_differing_current_is_repointed_and_both_servers_kickstarted(self):
         self.install()
         old = self.root.parent / "0.1.0"
         old.mkdir()
@@ -207,7 +207,8 @@ class HealthCheckTest(unittest.TestCase):
         (self.home / "current").symlink_to(old)
         self.assertEqual(self.check(), "")
         self.assertEqual((self.home / "current").resolve(), self.root.resolve())
-        self.assertIn(f"kickstart -k gui/{os.getuid()}/com.hindsight.ingest", self.calls())
+        for label in ("ingest", "views"):
+            self.assertIn(f"kickstart -k gui/{os.getuid()}/com.hindsight.{label}", self.calls())
 
     def test_registered_synchronous_on_session_start(self):
         hooks = json.loads((Path(health.__file__).resolve().parent.parent

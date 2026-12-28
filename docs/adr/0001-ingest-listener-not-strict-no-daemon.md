@@ -1,6 +1,6 @@
 # ADR-0001: One ingest-only listener; everything else stays on-demand
 
-**Date:** 2026-08-01 · **Status:** accepted, amended by ADR-0036 (plugin install, menu bar retired) · **Decides:** the tension raised in `definition/command-centre-review.md`
+**Date:** 2026-08-01 · **Status:** accepted, amended by ADR-0036 (plugin install, menu bar retired) and on 2026-12-28 (the views server starts at login) · **Decides:** the tension raised in `definition/command-centre-review.md`
 
 ## Context
 
@@ -42,3 +42,13 @@ The 2026-08-17 amendment is itself falsified: OTel does emit hook telemetry (`ho
 ## Amendment (2026-11-23)
 
 "Always return 200" covered a store failure too, and that lost data: a write that could not get the store (the nightly holding it past the 5 s busy timeout, a full disk) rolled back, and was answered `200` with one rejected record, which the OTel exporter treats as delivered. Worse, the per-row handlers caught the lock as a bad row, so the batch was half-counted and gone. A store failure is now `503` with `Retry-After: 5`: retryable to the exporter Claude Code bundles (`@opentelemetry/otlp-exporter-base` retries 429, 502, 503 and 504, and honours `Retry-After`), and safe to resend because the transaction rolled back. Per-row handlers re-raise `sqlite3.OperationalError`, so a store failure is never mistaken for a bad row. A body the listener cannot parse is still `200` with `partialSuccess`: a resend of the same bytes cannot succeed, so the original reasoning holds there.
+
+## Amendment (2026-12-28)
+
+The views server gets a launchd job, `com.hindsight.views` (issue #190). The boundary test above forbids it: serving a view is not receiving pushed telemetry. It is admitted as a named exception, on evidence. #124 kept the server on-demand because off is its rest state, but `serve.log` shows one process running from 15 to 28 December until a restart ended it. The operator was already running a resident server, without the autostart and with old code after each update.
+
+- **Login only.** `RunAtLoad`, no `KeepAlive`. With no database the server exits at once, and a kept-alive job would loop on a fresh install. After a crash it stays down until the next login, or until `/hindsight:ops open`.
+- **Off is still not a fault.** #124's other half stands: no health row, no probe, and a missing views job is not "not installed".
+- **Updates restart it.** The health hook kickstarts it with the listener when it re-points `current`.
+- **What does not change.** The server is read-only, loopback only, calls no model and schedules nothing (ADR-0008). The boundary test still governs any further background capability.
+- **Cost.** A start line in the view-use record no longer means someone wanted a view. Request lines still show use.

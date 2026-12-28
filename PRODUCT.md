@@ -20,7 +20,7 @@ It is built from transcripts and telemetry already on the machine, with no accou
 
 ## Operating Context
 
-Opened through `/hindsight:ops open` or a browser bookmark at `127.0.0.1:8321`. The server is off at rest. The views are read alongside Claude Code sessions and the project's own record (tickets, ADRs). Refresh is a browser reload.
+Opened through `/hindsight:ops open` or a browser bookmark at `127.0.0.1:8321`. The server starts at login. The views are read alongside Claude Code sessions and the project's own record (tickets, ADRs). Refresh is a browser reload.
 
 ## Capabilities and Constraints
 

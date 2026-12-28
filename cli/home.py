@@ -10,7 +10,8 @@ import re
 import sys
 from pathlib import Path
 
-INGEST, NIGHTLY = "com.hindsight.ingest", "com.hindsight.nightly"  # launchd labels
+# launchd labels
+INGEST, NIGHTLY, VIEWS = "com.hindsight.ingest", "com.hindsight.nightly", "com.hindsight.views"
 TOKEN_VAR = "CLAUDE_CODE_OAUTH_TOKEN"  # the name the claude CLI reads
 # The analysis health row's text for a pause only the operator can end (#187):
 # analyze writes it last in the row, health shows the operator from here on.
@@ -79,6 +80,7 @@ def log_to(name):
     d.mkdir(parents=True, exist_ok=True)
     home().chmod(0o700)
     fd = os.open(d / name, os.O_WRONLY | os.O_CREAT | os.O_APPEND, 0o600)
+    os.fchmod(fd, 0o600)   # a log that predates the mode is tightened
     sys.stdout.flush()
     sys.stderr.flush()
     os.dup2(fd, 1)

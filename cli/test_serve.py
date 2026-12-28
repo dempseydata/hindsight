@@ -536,11 +536,30 @@ class ServerTest(unittest.TestCase):
             p.send_signal(sig)
             out, _ = p.communicate(timeout=10)
             self.assertEqual(p.returncode, 0)
+            self.assertRegex(out.splitlines()[0], r"^\d{4}-\d\d-\d\d \d\d:\d\d:\d\d"
+                                                  rf" views server start pid {p.pid}$")
             stops = [l for l in out.splitlines() if " views server stop " in l]
             self.assertEqual(len(stops), 1)
             self.assertRegex(stops[0], rf"^\d{{4}}-\d\d-\d\d \d\d:\d\d:\d\d views server stop"
                                        rf" {sig.name} pid {p.pid}$")
             self.assertNotIn('"GET ', stops[0])
+
+    def test_log_flag_writes_the_home_log_owner_only(self):
+        # The launchd job's form (#190): it opens its own log, tightening an older one.
+        home = Path(self.tmp.name) / "home"
+        log = home / "logs" / "serve.log"
+        log.parent.mkdir(parents=True)
+        log.write_text("old\n")
+        log.chmod(0o644)
+        p = subprocess.run([sys.executable, str(Path(serve.__file__)), "--log"],
+                           env={**os.environ, "HINDSIGHT_HOME": str(home)},
+                           capture_output=True, text=True, timeout=30)
+        self.assertEqual((p.returncode, p.stdout), (1, ""))   # no database: exits, saying why
+        text = log.read_text()
+        self.assertTrue(text.startswith("old\n"))
+        self.assertIn(" views server start pid ", text)
+        self.assertIn("no database", text)
+        self.assertEqual(log.stat().st_mode & 0o777, 0o600)
 
     def test_root_redirects_to_what(self):
         r, _ = self.get("/")

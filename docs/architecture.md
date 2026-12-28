@@ -32,7 +32,7 @@ C4Context
 
   System_Ext(cc, "Claude Code", "Writes session transcripts (JSONL) under ~/.claude/projects, emits OTEL logs + metrics when configured, loads hindsight as a plugin and fires its capture and health hooks.")
   System_Ext(cli, "claude -p", "Headless model call to the model provider. Carries the what-pass and the status narrative; hindsight's own sessions are excluded from analysis by prompt signature (ADR-0003).")
-  System_Ext(launchd, "launchd", "Keeps the ingest listener up (com.hindsight.ingest); nightly analysis run (com.hindsight.nightly).")
+  System_Ext(launchd, "launchd", "Keeps the ingest listener up (com.hindsight.ingest); nightly analysis run (com.hindsight.nightly); starts the views server at login (com.hindsight.views).")
   System_Ext(git, "git", "Commits touching a project's .claude/ become change events; ADR added-dates for the how view.")
 
   Rel(op, hs, "/hindsight:ops; python3 cli/analyze.py; browser on :8321", "skill, CLI, HTTP")
@@ -41,13 +41,13 @@ C4Context
   Rel(hs, cc, "copies transcripts verbatim; reads settings, skills, MCP config", "filesystem, read-only")
   Rel(hs, op, "health problems as a systemMessage", "SessionStart hook stdout")
   Rel(hs, cli, "frozen prompt over the indexed extract", "subprocess")
-  Rel(launchd, hs, "starts listener; nightly run", "plist")
+  Rel(launchd, hs, "starts listener, views server; nightly run", "plist")
   Rel(hs, git, "git -C <repo> log / show", "subprocess")
 ```
 
 </details>
 
-- **No daemon beyond the listener.** ADR-0001 (as amended): the ingest listener is the one sanctioned background process. The hooks are per-event processes, the nightly is a scheduled invocation of the on-demand run, and the views server is started to look and closed when done.
+- **Two resident processes, one of them a writer.** ADR-0001 (as amended): the ingest listener is the one sanctioned background writer, and the read-only views server starts at login (#190). The hooks are per-event processes, and the nightly is a scheduled invocation of the on-demand run.
 - **The model is a subprocess, not a service.** No API key, no SDK — `claude -p` on PATH, serial, one call at a time, with no tools, no MCP, hooks disabled and an empty cwd (`analyze.py:1625-1656`). Missing CLI or a usage limit pauses the run rather than crashing it.
 - **Nothing is written back to Claude Code.** Transcripts and config are read; the hooks' only output is the health check's `systemMessage` line, shown to the operator, never to the model.
 - **Three views, not four.** The so-what view (ADR-0021 → 0025) was designed and then dropped after its dry run (ADR-0026). Nothing of it exists in `cli/` or `eval/`. CONTEXT.md keeps its terms as history only.
@@ -80,7 +80,7 @@ C4Container
     Container(evalgate, "Eval floors", "Python · eval/score.py", "contract_v2, parse, ledger_prompt, title_changes, BOUNDS / BOUNDS_V2 — the eval's floors are the write-time gate; the analysis run, serve and how all import them.")
     ContainerDb(db, "Store", "SQLite · ~/.hindsight/hindsight.db (Hindsight home) · WAL · user_version 13", "Raw store: raw_records, transcripts. Derived: records_index, usage, tool_events, command_grains, field_histogram, deriver_state, otel_histogram. Analysis: sessions, audit, status_narrative, excluded_sessions, project_presence, sunk_cost. Backstop: blobs, backstop_state, change_events. Ops: health, breakage. Legacy: subagent_transcripts. OTel: otel_events, otel_metrics (listener.py).")
     Container(serve, "Serve", "Python stdlib http.server · :8321", "Read-only (mode=ro URI). GET /what /where /how serve the committed bundle's index.html with tokens.css inlined per request; /app/* serves its files; GET /api/shell /api/what /api/where /api/how?p= re-query the DB on every request and answer JSON. Derives each error's error line server-side. Never invokes the model; the how view runs git log per ADR file.")
-    Container(ops, "Ops command", "Python stdlib · /hindsight:ops, user-invoked only", "install [--from] / uninstall write and remove both launchd plists, run through <home>/current; start / stop the ingest job; serve / open start serve.py detached. Never edits settings.json, never deletes the database (ADR-0036).")
+    Container(ops, "Ops command", "Python stdlib · /hindsight:ops, user-invoked only", "install [--from] / uninstall write and remove the three launchd plists, run through <home>/current; start / stop the ingest job; serve / open start serve.py detached. Never edits settings.json, never deletes the database (ADR-0036).")
     Container(views, "Views", "React · Tailwind · shadcn/ui single-page bundle, built by Vite from ui/ and committed to cli/app/ (ADR-0044, ADR-0047)", "Slate / cobalt direction (ADR-0046), lucide icons, faces bundled. Fetches only its own /api/* JSON. what (ledger, /what#<sid> session anchor) · where (league with errors behind each count) · how (phase runs incl. off-script, status card). Shared shell: project chips, window presets, a day-set selection, kept client-side; the header visual is per view (ADR-0028). Two token sets, dark and light (ADR-0017).")
   }
 
@@ -143,12 +143,12 @@ C4Component
 
   Container_Boundary(ing, "Hooks and ingest") {
     Component(capture, "capture.py", "per-event process · async hook", "Raw capture, folder identity, write_health(). Imports home at load; schema.init_db only once the payload is accepted.")
-    Component(health, "health.py", "per-event process · sync hook", "launchctl print for both jobs, re-point current, read-only health queries, one systemMessage line.")
+    Component(health, "health.py", "per-event process · sync hook", "launchctl print for the ingest and nightly jobs, re-point current, read-only health queries, one systemMessage line.")
     Component(listener, "listener.py", "http.server · launchd", "OTLP JSON in, rows out. Imports capture.write_health and home.")
   }
 
   Container_Boundary(ctl, "Install and control") {
-    Component(ops, "hindsight.py", "/hindsight:ops", "install [--from] / uninstall / start / stop / serve / open: writes both plists against <home>/current, launchctl, serve.py detached.")
+    Component(ops, "hindsight.py", "/hindsight:ops", "install [--from] / uninstall / start / stop / serve / open: writes the three plists against <home>/current, launchctl, serve.py detached.")
     Component(home, "home.py", "leaf · Hindsight home", "home() — ~/.hindsight or HINDSIGHT_HOME; launchd labels and domain; log_to() points a job's stdout/stderr at <home>/logs/<name>.")
   }
 
@@ -204,7 +204,7 @@ C4Component
 | HTTP | `http.server.ThreadingHTTPServer`, twice: ingest `:4318` and serve `:8321`, both bound to `127.0.0.1` | `cli/listener.py:241`, `cli/serve.py:886` |
 | Model | `claude -p --model claude-haiku-4-5-20251001 --tools "" --strict-mcp-config` with hooks disabled, as a subprocess from an empty cwd, prompt on stdin, 300 s timeout | `cli/analyze.py:205,225,1625-1656` |
 | Hooks | `capture.py` async on SessionStart / Stop / SubagentStop; `health.py` sync on SessionStart, 5 s timeout | `hooks/hooks.json` |
-| Scheduling | launchd user agents `com.hindsight.ingest` (KeepAlive) and `com.hindsight.nightly` (03:00), both run through `<home>/current`; the nightly bakes in PATH and, when set, `HINDSIGHT_HOME` / `HINDSIGHT_TZ` / `HINDSIGHT_RAW_DAYS` / `CLAUDE_PLUGIN_DATA`; written by `/hindsight:ops install` | `cli/hindsight.py:51-69` |
+| Scheduling | launchd user agents `com.hindsight.ingest` (KeepAlive), `com.hindsight.nightly` (03:00) and `com.hindsight.views` (at login), all run through `<home>/current`; the nightly bakes in PATH and, when set, `HINDSIGHT_HOME` / `HINDSIGHT_TZ` / `HINDSIGHT_RAW_DAYS` / `CLAUDE_PLUGIN_DATA`; written by `/hindsight:ops install` | `cli/hindsight.py:51-75` |
 | Packaging | The repo root is a Claude Code plugin: `.claude-plugin/plugin.json` + `marketplace.json`, `skills/ops` (user-invoked only), `hooks/hooks.json` (ADR-0036) | `.claude-plugin/`, `skills/`, `hooks/` |
 | UI | React + Tailwind + shadcn/ui single-page app, built by Vite from `ui/` and committed to `cli/app/`; fetches only its own `/api/*` JSON, no external URLs; Node is a build-time tool only (ADR-0044, ADR-0047) | `ui/`, `cli/app/`, `design/tokens.css` |
 
@@ -249,7 +249,7 @@ Each entry is a fact about the code as written, not a checklist item. Ordered by
 10. **Project names from the DB build filesystem paths.** `how.py:458-462` and `serve.py:573` join `sessions.project` (and every former name) onto the workspace dir without sanitising, then read `local-process.md`, `docs/adr/*.md` and run `git log` there. Names come from transcript directory names (`sync_sessions`, `analyze.py:785-813`); a traversal would need a directory named with `../`, which Claude Code's encoding (every non-alphanumeric to `-`) does not produce.
 11. **Extracts and raw model output live on disk in plain text** under the analysis work dir (`$CLAUDE_PLUGIN_DATA/analysis`, or `local-data/analysis/` for a working-copy run) — user and assistant message text at 1,500 chars per piece — plus `<home>/logs/analyze.log` echoing the first 80 chars of any rejected model output (`analyze.py:1497-1499`). Outside git; not encrypted; the work dir is owner-only (`0700`, set by `extract_session` whatever the umask), so the exposure is backups and anything running as the operator.
 12. **`eval/` failing breaks production.** A broken or missing `eval/score.py` fails the import of `analyze.py`, so the analysis run, serve and how all stop. They fail loudly. Capture no longer goes down with them: it opens the store through `schema.py`, which never imports `eval/`, and a test runs capture with the gate's import blocked (#114). The analysis run's sweep catches up on whatever capture stored.
-13. **The launchd jobs pin an absolute Python path, the `<home>/current` path and the installing shell's `PATH`** (`hindsight.py:51-69`). The health check re-points `current` to whatever `CLAUDE_PLUGIN_ROOT` the starting session names and kickstarts the listener (`health.py:58-69,115`), so a plugin update takes effect at the next SessionStart — and a session run from a dev checkout swaps the code launchd runs. Upgrade Homebrew Python, or install from a shell whose `PATH` lacks `claude`, and the agents fail into their log files. The health check's budget is about 100 ms by design, but it can spend up to two 1 s `launchctl` calls under a 5 s hook timeout (`health.py:39-43,112`).
+13. **The launchd jobs pin an absolute Python path, the `<home>/current` path and the installing shell's `PATH`** (`hindsight.py:51-75`). The health check re-points `current` to whatever `CLAUDE_PLUGIN_ROOT` the starting session names and kickstarts the listener (`health.py:60-72, 121`), so a plugin update takes effect at the next SessionStart — and a session run from a dev checkout swaps the code launchd runs. Upgrade Homebrew Python, or install from a shell whose `PATH` lacks `claude`, and the agents fail into their log files. The health check's budget is about 100 ms by design, but it can spend up to two 1 s `launchctl` calls under a 5 s hook timeout (`health.py:39-43,112`).
 14. **No rate or cost ceiling on the model loop beyond serial execution.** A run processes every selectable session one call at a time until `LimitExhausted` (`analyze.py:2064-2080`); the only cap is the CLI's own limit, detected by `LIMIT_RE` on either stream of a non-zero exit. The phrases come from the CLI's strings, not from a live stop, so a future CLI that rewords its limit line turns a pause into a night of failed sessions until `LIMIT_RE` is updated. Retries are bounded (ADR-0048, #116): three failed runs in a row under one prompt version park a session `failed`, so a reworded limit line left for three nights parks every session it touched until the next prompt bump. Per-run spend is still uncapped, which matters only on an API key.
 15. **Jobs fail open, by decision.** Each job is wrapped so a failure rolls back, prints one line and lets the next job run (`analyze.py:2019-2025`; #77: never trade mechanical fact for a nicety). The failure is recorded in the `analysis` health row and surfaced by the next SessionStart's health check, not by a stopped run. The drift guard cannot see a CLI that drops the `version` key itself (ADR-0020).
 
@@ -258,7 +258,7 @@ Each entry is a fact about the code as written, not a checklist item. Ordered by
 - [flows.md](flows.md) — the runtime paths (capture, ingest, analysis run, serve, health check) with their trust crossings and side effects.
 - [permissions.md](permissions.md) — the single-principal model and the resource × operation matrix.
 - [variables.md](variables.md) — configuration, paths and the secret surface.
-- [cron.md](cron.md) — the two launchd agents, the plugin hooks, and what makes a re-run safe.
+- [cron.md](cron.md) — the three launchd agents, the plugin hooks, and what makes a re-run safe.
 - [automation.md](automation.md) — the two model passes: tool surface, gates, and app-owned side effects.
 - [adr/](adr/) — decisions 0001 → 0041; 0021–0025 record a view that was dropped (0026).
 - [diagrams/](diagrams/) — Archify specs and SVG exports: the L2 container view (here) and one session's data flow ([flows.md](flows.md)).

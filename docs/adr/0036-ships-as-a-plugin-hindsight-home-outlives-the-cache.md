@@ -45,6 +45,8 @@ The hook behaviour below was checked against the Claude Code docs on 2026-11-16.
    - **`uninstall`** boots out both jobs and removes the plists and `current`. It never deletes the database: compacted history cannot be rebuilt (ADR-0034). Removing `~/.hindsight/` is a manual step, which the command prints.
 8. **The SwiftBar menu bar is retired.** The health check takes over showing state, and `/hindsight:ops` takes over control. That leaves four moving parts: the listener, the nightly, the hooks and the on-demand server.
 
+   *Amended 2026-12-28 (issue #190):* the views server has a launchd job too, `com.hindsight.views`, started at login (ADR-0001). `install` and `uninstall` manage three jobs, and the health check restarts it on an update but does not judge it.
+
 ## Alternatives rejected
 
 - **Hand-wired hooks and plists, as in v1.** One folder rename touched six files.

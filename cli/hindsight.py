@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 """`/hindsight:ops` — install, control and serve (ADR-0036). Stdlib only.
 
-Usage: hindsight.py install [--from <v1 db>]   write both launchd jobs against
+Usage: hindsight.py install [--from <v1 db>]   write the launchd jobs against
                                                 <home>/current; --from moves a v1
                                                 database into Hindsight home, once
-       hindsight.py uninstall                  remove both jobs and current; the
+       hindsight.py uninstall                  remove the jobs and current; the
                                                 database stays
        hindsight.py start | stop               the ingest listener
        hindsight.py serve                      the views server, detached
@@ -25,7 +25,7 @@ import urllib.error
 import urllib.request
 from pathlib import Path
 
-from home import INGEST, NIGHTLY, domain, home
+from home import INGEST, NIGHTLY, VIEWS, domain, home
 
 ROOT = Path(__file__).resolve().parent.parent   # the plugin root
 NIGHTLY_HOUR = 3
@@ -66,6 +66,12 @@ def plists():
                   "ProgramArguments": [sys.executable, str(script / "analyze.py"), "--log"],
                   "EnvironmentVariables": {"PATH": os.environ.get("PATH", "/usr/bin:/bin"), **env},
                   "StartCalendarInterval": {"Hour": NIGHTLY_HOUR, "Minute": 0}},
+        # No KeepAlive: with no database yet serve.py exits, and launchd would loop it (#190).
+        VIEWS: {"Label": VIEWS,
+                "ProgramArguments": [sys.executable, str(script / "serve.py"), "--log"],
+                "EnvironmentVariables": {k: v for k, v in env.items()
+                                         if k in ("HINDSIGHT_HOME", "HINDSIGHT_TZ")},
+                "RunAtLoad": True},
     }
 
 
@@ -94,6 +100,7 @@ def install(from_path=None):
             return 1
         for label in (INGEST, NIGHTLY):   # nothing may hold the database while it moves
             bootout(label)
+        stop_views()
         h.mkdir(parents=True, exist_ok=True)
         for suffix in ("", "-wal", "-shm"):   # WAL mode: the sidecars carry committed rows
             if Path(f"{src}{suffix}").exists():
@@ -110,14 +117,17 @@ def install(from_path=None):
     if current.is_symlink() or current.exists():
         current.unlink()
     current.symlink_to(ROOT)
+    if not stop_views():   # the job needs the port
+        print(f"warning: something else still answers on port {SERVE_PORT}, so the views server"
+              " cannot start. Stop it, then re-run install.")
     for label, body in plists().items():
         p = plist_path(label)
         p.parent.mkdir(parents=True, exist_ok=True)
         p.write_bytes(plistlib.dumps(body))
         bootout(label)
         bootstrap(label)
-    print(f"installed {INGEST} (listener on :4318) and {NIGHTLY} (daily at "
-          f"{NIGHTLY_HOUR:02d}:00), running {sys.executable} against {current} -> {ROOT}")
+    print(f"installed {INGEST} (listener on :4318), {NIGHTLY} (daily at "
+          f"{NIGHTLY_HOUR:02d}:00) and {VIEWS} (at login, on :{SERVE_PORT}), running {sys.executable} against {current} -> {ROOT}")
     entries = v1_hook_entries()
     if entries:
         print("Remove these v1 hook entries from ~/.claude/settings.json by hand;"
@@ -132,13 +142,14 @@ def install(from_path=None):
 
 
 def uninstall():
-    for label in (INGEST, NIGHTLY):
+    stop_views()
+    for label in (VIEWS, INGEST, NIGHTLY):
         bootout(label)
         plist_path(label).unlink(missing_ok=True)
     current = home() / "current"
     if current.is_symlink():
         current.unlink()
-    print(f"removed {INGEST}, {NIGHTLY} and {current}. The database is kept;"
+    print(f"removed {INGEST}, {NIGHTLY}, {VIEWS} and {current}. The database is kept;"
           f" to delete it and the logs: rm -rf {home()}")
     return 0
 
@@ -170,12 +181,25 @@ def http_up(port, path):
         return False
 
 
+def stop_views():
+    """Stop the views server, whether launchd or serve() started it.
+    False when something still answers on the port."""
+    bootout(VIEWS)
+    subprocess.run(["pkill", "-U", str(os.getuid()), "-f",
+                    rf"/cli/serve\.py --port {SERVE_PORT}$"], capture_output=True)
+    for _ in range(20):   # 5 s for the port to come free
+        if not http_up(SERVE_PORT, "/"):
+            return True
+        time.sleep(0.25)
+    return False
+
+
 def serve_log():
     return home() / "logs" / "serve.log"
 
 
 def serve():
-    """serve.py detached — still on-demand (ADR-0001): no plist, gone at logout.
+    """serve.py detached, for when the login job is not running; gone at logout.
     None when a server already answers on the port."""
     if http_up(SERVE_PORT, "/"):
         print(f"views server already running on http://127.0.0.1:{SERVE_PORT}/what")
@@ -189,8 +213,6 @@ def serve():
                               "--port", str(SERVE_PORT)],
                              stdin=subprocess.DEVNULL, stdout=f, stderr=f,
                              start_new_session=True)
-        # A start line tells "down" from "not used" in the view-use record (#130).
-        f.write(f"{time.strftime('%Y-%m-%d %H:%M:%S')} views server start pid {p.pid}\n".encode())
     print(f"views server starting on http://127.0.0.1:{SERVE_PORT}/what, log {log}")
     return p
 

@@ -1,8 +1,9 @@
-"""hindsight on-demand foreground server (ADR-0008, ticket #44).
+"""hindsight views server (ADR-0008, ticket #44).
 
-  serve.py [--port N] [--db PATH]   run in the foreground (default :8321)
+  serve.py [--port N] [--db PATH] [--log]   run in the foreground (default :8321)
 
-Started to look, Ctrl-C when done. Strictly read-only over SQLite (mode=ro
+Started at login by launchd (`--log`, #190), by `/hindsight:ops serve|open`, or
+by hand, Ctrl-C when done. Strictly read-only over SQLite (mode=ro
 URI): never invokes the model, never writes the DB, never grows a run
 button. The where-view's metrics refresh is browser reload — every GET
 re-queries the DB live. design/tokens.css (the direction contract) is
@@ -61,7 +62,7 @@ from pathlib import Path
 # cli/ is sys.path[0] when run as a script, and importers of this module
 # already resolve cli/ — no path insert needed (the #50 shadowing lesson).
 import how
-from home import loopback_host
+from home import log_to, loopback_host
 from analyze import (DEFAULT_PROJECTS_DIR, DEFAULT_DB, FAILED, LOST, REPO,  # noqa: E402 — one authority on paths
                      BREAKAGE_COLS, SECTIONS, SIDE_REQUESTS, audit_title, breakage_text,
                      day_sql, local_day, session_day)
@@ -753,7 +754,14 @@ def main(argv):
     ap.add_argument("--port", type=int, default=DEFAULT_PORT)
     ap.add_argument("--db", type=Path, default=DEFAULT_DB)
     ap.add_argument("--projects-dir", type=Path, default=DEFAULT_PROJECTS_DIR)
+    ap.add_argument("--log", action="store_true",
+                    help="log to Hindsight home's logs/serve.log (the launchd job)")
     args = ap.parse_args(argv)
+    if args.log:
+        log_to("serve.log")
+    # The start line of the view-use record (#130), before any reason not to serve.
+    print(f"{datetime.datetime.now():%Y-%m-%d %H:%M:%S} views server start pid {os.getpid()}",
+          flush=True)
     port, db = args.port, args.db
     msg = db_missing(db)
     if msg:

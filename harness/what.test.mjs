@@ -277,8 +277,28 @@ test("the session anchor /what#<sid> opens its row in view, and says when it is 
   const id = decodeURIComponent(href.split("#")[1]);
   const hit = what.find(r => r.id === id);
   if (hit && hit.title && hit.d >= "2026-08-18") assert.ok(await where.page.locator(`#ledger details[data-id="${id}"][open]`).count());
+  else if (["skip", "empty", "lost", "pend", "fail"].some(k => hit?.[k])) await where.page.getByText(`session ${id} has no entry to open: `).waitFor();
   else await where.page.getByText(`session ${id} is outside the current filter`).waitFor();
   await where.ctx.close();
+});
+
+test("#194: an anchor to a session with no entry says why, in or out of the filter", async () => {
+  const pick = k => what.find(r => r[k] && !r.cont);
+  const cases = [["skip", "trivial, so nothing was written"], ["empty", "empty, nothing to analyze"],
+    ["lost", "transcript pruned before analysis"], ["pend", "not yet analyzed"], ["fail", "analysis failed 3 runs running"]];
+  const parked = what.find(r => r.title && r.d === "2026-08-21");   // the store has no failed session: this one becomes it
+  for (const [k, why] of cases) {
+    const id = k === "fail" ? parked.id : pick(k).id;
+    const { ctx, page } = await open(undefined);
+    if (k === "fail") await page.route("**/api/what", async r => {
+      const rows = await (await r.fetch()).json();
+      await r.fulfill({ json: rows.map(x => x.id === id ? { id, p: x.p, d: x.d, fail: 1 } : x) });
+    });
+    await page.goto(`${full.url}/what#${id}`);
+    await page.getByText(`session ${id} has no entry to open: ${why}`, { exact: true }).waitFor();
+    assert.equal(await page.getByText("outside the current filter").count(), 0, k);
+    await ctx.close();
+  }
 });
 
 test("W1: the ledger's statuses, records, vocabulary, trivial note and help say what the old page said", async () => {

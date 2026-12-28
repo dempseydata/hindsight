@@ -693,7 +693,8 @@ class AnalyzeTest(DbHelpers, unittest.TestCase):
                  ("", "API Error: 429 spend limit reached \u00b7 resets Aug 8"),
                  ("", "You're out of usage credits"),
                  ("", 'API Error: 400 {"type":"error","error":{"type":"billing_error"}}'),
-                 ("Failed to authenticate: this login reached its time limit", "")]
+                 ("Failed to authenticate: this login reached its time limit", ""),
+                 ("Failed to authenticate. API Error: 401 Invalid bearer token", "")]
         others = ["Context limit reached \u00b7 /compact or /clear to continue",
                   "Subagent nesting limit reached (depth 3)", "output token limit exceeded",
                   "Error: line 429 of settings.json"]
@@ -730,6 +731,45 @@ class AnalyzeTest(DbHelpers, unittest.TestCase):
         self.assertTrue(cwd.is_dir())
         self.assertNotEqual(cwd.resolve(), analyze.REPO.resolve())
         self.assertNotIn(analyze.REPO.resolve(), cwd.resolve().parents)
+
+    def test_default_model_runner_token_from_hindsight_home(self):
+        """#185: <home>/.env's token reaches the child only; anything wrong
+        with the file is reported without its content and falls back."""
+        home = Path(self.tmp.name) / "token-home"
+        home.mkdir()
+        env_file = home / ".env"
+        ok = subprocess.CompletedProcess([], 0, stdout="ok", stderr="")
+
+        def child_env():
+            err = io.StringIO()
+            with unittest.mock.patch.dict(os.environ, {"HINDSIGHT_HOME": str(home)}), \
+                    unittest.mock.patch.object(analyze.subprocess, "run", return_value=ok) as run, \
+                    contextlib.redirect_stderr(err), contextlib.redirect_stdout(err):
+                before = dict(os.environ)
+                self.assertEqual(analyze.default_model_runner("prompt"), "ok")
+                self.assertEqual(dict(os.environ), before)
+            self.assertNotIn("tok-1", err.getvalue())
+            return run.call_args.kwargs["env"], err.getvalue()
+
+        self.assertEqual(child_env(), (None, ""))  # no file: the CLI's own login
+        for text in ("CLAUDE_CODE_OAUTH_TOKEN=tok-1\n", "# note\nCLAUDE_CODE_OAUTH_TOKEN='tok-1'"):
+            env_file.write_text(text)
+            env_file.chmod(0o600)
+            env, said = child_env()
+            self.assertEqual((env["CLAUDE_CODE_OAUTH_TOKEN"], said), ("tok-1", ""))
+            self.assertEqual(env["PATH"], os.environ["PATH"])
+        env_file.chmod(0o644)
+        env, said = child_env()
+        self.assertIsNone(env)
+        self.assertIn("chmod 600", said)
+        env_file.chmod(0o600)
+        for text in ("OTHER=1\n", "CLAUDE_CODE_OAUTH_TOKEN=\nOTHER=tok-1\n"):
+            env_file.write_text(text)
+            self.assertEqual(child_env(), (None, ""))
+        env_file.write_bytes(b"CLAUDE_CODE_OAUTH_TOKEN=tok-1\xff")
+        env, said = child_env()
+        self.assertIsNone(env)
+        self.assertIn("ignored: UnicodeDecodeError", said)
 
     def test_default_model_runner_pins_the_model_it_is_given(self):
         """#96: eval/run_v2.py compares models through the same restricted call."""

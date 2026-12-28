@@ -17,7 +17,7 @@ from pathlib import Path
 import analyze
 from analyze import run_analysis
 from test_helpers import (DbHelpers, ENTRY_A, ENTRY_B, REFUSAL_MD,
-                          StubRunner, USAGE, _backdate, captured_earlier, rec,
+                          StubRunner, USAGE, _backdate, rec,
                           write_records)
 
 
@@ -45,10 +45,9 @@ class SubstrateTest(DbHelpers, unittest.TestCase):
 
     def run_pipeline(self, model_runner):
         base = Path(self.tmp.name)
-        with captured_earlier():
-            run_analysis(root=self.root, db_path=self.db, work_dir=self.work,
-                          model_runner=model_runner,
-                          claude_dir=base / "claude", projects_dir=base / "repos")
+        run_analysis(root=self.root, db_path=self.db, work_dir=self.work,
+                      model_runner=model_runner,
+                      claude_dir=base / "claude", projects_dir=base / "repos")
 
     def test_sync_fills_tool_events_paired_by_id_and_usage(self):
         write_records(self.root / "proj-a" / "sess-tools.jsonl", [

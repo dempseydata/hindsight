@@ -30,6 +30,8 @@ The threshold was chosen against the 17 sessions found on the day, not in the ab
 
 *Amended 2026-11-17 (issue #79, v2):* the raw store changes how both checks are measured, not what they decide. A session is live while its newest raw record was captured within the last 5 minutes. The what-pass skips a live session even though derivation does not (ADR-0031 §6), because capture on every `Stop` delivers records turn by turn and an extract built mid-flight is a different input. The re-audit share is measured on the parent transcript's captured record bytes, never a subagent's (ADR-0019 §5), against `audited_size`.
 
+*Amended 2026-12-28 (issue #189):* a session is live while one of its transcripts, the parent's or a subagent's, was modified within the last 5 minutes. This replaces the capture-time test in the amendment above; the rest of it stands. Capture time says when hindsight stored a line, not when the session was active. Claude Code appends bookkeeping lines after the last `Stop`, no hook fires for them, and the analysis run's own sweep stores them moments before the what-pass looks, so sessions that had finished hours earlier were held for a night. Record timestamps cannot replace it, because most of those lines carry none. The growth check above already used the modification time, so both guards now share one rule. A transcript gone from disk is not being written, so it is not live.
+
 ## Consequences
 
 - Re-auditing rewrites ledger entries the operator may already have read. This is accepted: an entry describing 0.9% of its session is worse than one that changes.

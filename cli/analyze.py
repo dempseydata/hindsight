@@ -105,7 +105,7 @@ from pathlib import Path
 REPO = Path(__file__).resolve().parent.parent
 from substrate import (  # noqa: E402
     COMMAND_GRAINS_REQUIRES, COMMAND_GRAINS_VERSION, FIELD_HISTOGRAM_REQUIRES,
-    FIELD_HISTOGRAM_VERSION, LIVE_WINDOW_S, TOOL_EVENTS_REQUIRES, TOOL_EVENTS_VERSION,
+    FIELD_HISTOGRAM_VERSION, TOOL_EVENTS_REQUIRES, TOOL_EVENTS_VERSION,
     USAGE_REQUIRES, USAGE_VERSION, _is_live, adr_count, derive_command_grains,
     derive_field_histogram, derive_tool_events, derive_usage, NotSynced, record_count)
 import extract  # noqa: E402
@@ -1018,13 +1018,14 @@ def is_lost(conn, work_dir, session_id):
 
 
 def held_live(conn, session_id):
-    """The what-pass live guard (issue #79): the session's newest raw record,
-    parent or subagent, was captured within the window, so its extract would
-    be mid-flight. Derivation has no guard."""
-    (at,) = conn.execute("SELECT MAX(captured_at) FROM raw_records"
-                         " WHERE session_id=?", (session_id,)).fetchone()
-    dt = parse_ts(at) if at else None
-    return dt is not None and time.time() - dt.timestamp() < LIVE_WINDOW_S
+    """The what-pass live guard (issues #79, #189): one of the session's
+    transcripts, parent or subagent, was written within the window, so its
+    extract would be mid-flight. Never judged by `captured_at`: the run's own
+    sweep stamps a finished session's late lines as captured now. Paths come
+    from the registry, which follows a moved transcript. Derivation has no
+    guard."""
+    return any(_is_live(path) for (path,) in conn.execute(
+        "SELECT path FROM transcripts WHERE session_id=?", (session_id,)))
 
 
 def classify_and_extract(conn, work_dir):

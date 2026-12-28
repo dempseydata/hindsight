@@ -30,8 +30,8 @@ from analyze import LimitExhausted, run_analysis
 from sunk_cost import scan_sunk_cost as sunk_cost_scan
 from test_helpers import (DbHelpers, ENTRY_A, ENTRY_B, FIXTURE_TURNS,
                           MERGED_ENTRY, REFUSAL_MD, SKIP_MD, StubRunner,
-                          USAGE, _backdate, big_turns, captured_earlier,
-                          fire_capture, rec, session_start, settle_captures,
+                          USAGE, _backdate, big_turns,
+                          fire_capture, rec, session_start,
                           write_records, write_transcript)
 
 
@@ -46,14 +46,13 @@ class AnalyzeTest(DbHelpers, unittest.TestCase):
         self.work = base / "analysis"
         self.proj = self.root / "test-project"
 
-    def run_pipeline(self, model_runner, live=False):
+    def run_pipeline(self, model_runner):
         # Fixture backstop dirs (may not exist): the run must never touch
         # the real ~/.claude or project repos from a test.
         base = Path(self.tmp.name)
-        with contextlib.nullcontext() if live else captured_earlier():
-            run_analysis(root=self.root, db_path=self.db, work_dir=self.work,
-                          model_runner=model_runner,
-                          claude_dir=base / "claude", projects_dir=base / "repos")
+        run_analysis(root=self.root, db_path=self.db, work_dir=self.work,
+                      model_runner=model_runner,
+                      claude_dir=base / "claude", projects_dir=base / "repos")
 
     def test_trivial_session_skip_and_idempotent_second_run(self):
         write_transcript(self.proj / "sess-trivial.jsonl",
@@ -308,20 +307,57 @@ class AnalyzeTest(DbHelpers, unittest.TestCase):
         self.assertIn(FIXTURE_TURNS[2][1], stub.calls[-1],
                       "what-pass prompt built from stale truncated extract")
 
-    def test_session_captured_within_the_window_stays_pending(self):
-        """Issue #79's guard, judged from the records: a session whose newest
-        raw record was captured in the last 5 minutes is not extracted, even
-        though its file is quiet; once the capture is older it is audited."""
-        path = self.proj / "sess-hot.jsonl"
-        write_transcript(path, FIXTURE_TURNS)  # file mtime is old
-        self.run_pipeline(StubRunner([]), live=True)  # captured now; no model call
+    def test_late_lines_stored_by_the_runs_own_sweep_do_not_hold_a_session(self):
+        """Issue #189: Claude Code writes unstamped lines after the last Stop.
+        The run's sweep stores them seconds before the guard looks, but the
+        session ended hours ago, so it is analysed in this run."""
+        path = self.proj / "sess-late.jsonl"
+        write_transcript(path, FIXTURE_TURNS)
+        fire_capture(self.db, {"hook_event_name": "Stop", "transcript_path": str(path)})
+        with path.open("a") as f:
+            f.write('{"type": "last-prompt"}\n{"type": "cost-state"}\n')
+        _backdate(path)
+        before = self.rows("SELECT * FROM raw_records")
 
-        self.assertEqual(self.session_statuses()["sess-hot"], "pending")
-        self.assertFalse(list((self.work / "extracts").glob("sess-hot.*")))
-
-        settle_captures(self.db)
         self.run_pipeline(StubRunner([ENTRY_A]))
-        self.assertEqual(self.session_statuses()["sess-hot"], "done")
+        self.assertEqual(len(self.rows("SELECT * FROM raw_records")), len(before) + 2)
+        self.assertEqual(self.session_statuses()["sess-late"], "done")
+
+    def _assert_held_while_fresh(self, sid, fresh):
+        """`fresh` was written just now: held, unextracted; once quiet, audited."""
+        os.utime(fresh)
+        self.run_pipeline(StubRunner([]))  # no model call
+        self.assertEqual(self.session_statuses()[sid], "pending")
+        self.assertFalse(list((self.work / "extracts").glob(f"{sid}.*")))
+
+        _backdate(fresh)
+        self.run_pipeline(StubRunner([ENTRY_A]))
+        self.assertEqual(self.session_statuses()[sid], "done")
+
+    def test_session_being_written_stays_pending(self):
+        path = self.proj / "sess-hot.jsonl"
+        write_transcript(path, FIXTURE_TURNS)
+        self._assert_held_while_fresh("sess-hot", path)
+
+    def test_subagent_being_written_holds_its_parent_session(self):
+        write_transcript(self.proj / "sess-par.jsonl", FIXTURE_TURNS)
+        sub = self.proj / "sess-par" / "subagents" / "agent-a1.jsonl"
+        write_transcript(sub, FIXTURE_TURNS[:2])
+        self._assert_held_while_fresh("sess-par", sub)
+
+    def test_live_guard_follows_a_transcript_that_moved(self):
+        """The registry holds the current path; sessions.transcript_path is
+        the one first synced."""
+        path = self.proj / "sess-moved.jsonl"
+        write_transcript(path, FIXTURE_TURNS[:2])
+        self.run_pipeline(StubRunner([""]))  # synced at the old path: partial
+        moved = self.root / "renamed-project" / "sess-moved.jsonl"
+        write_transcript(moved, FIXTURE_TURNS)
+        path.unlink()
+        os.utime(moved)
+
+        self.run_pipeline(StubRunner([]))
+        self.assertEqual(self.session_statuses()["sess-moved"], "partial")
 
     def test_grains_rescanned_when_transcript_grew(self):
         """Ticket #29: growth invalidation covers the scanned grains too —
@@ -530,7 +566,6 @@ class AnalyzeTest(DbHelpers, unittest.TestCase):
         fire_capture(self.db, {"hook_event_name": "Stop", "transcript_path": str(path)})
         path.unlink()  # retention takes the file before any run extracts it
 
-        settle_captures(self.db)
         stub = StubRunner([ENTRY_A])
         self.run_pipeline(stub)
         self.assertEqual(self.session_statuses()["sess-pruned"], "done")
@@ -635,7 +670,6 @@ class AnalyzeTest(DbHelpers, unittest.TestCase):
         captured = path.stat().st_size - len('{"type": "user", "partial')
         path.unlink()
 
-        settle_captures(self.db)
         self.run_pipeline(StubRunner([ENTRY_B]))
         self.assertEqual(self.audit_rows()["sess-cap"]["markdown"], ENTRY_B)
         [row] = self.rows("SELECT size, audited_size FROM sessions")
@@ -1319,10 +1353,9 @@ class IdentityFixture(DbHelpers):
 
     def run_pipeline(self, model_runner):
         base = Path(self.tmp.name)
-        with captured_earlier():
-            run_analysis(root=self.root, db_path=self.db, work_dir=self.work,
-                          model_runner=model_runner,
-                          claude_dir=base / "claude", projects_dir=self.repos)
+        run_analysis(root=self.root, db_path=self.db, work_dir=self.work,
+                      model_runner=model_runner,
+                      claude_dir=base / "claude", projects_dir=self.repos)
 
     def open_session(self, folder_name, sid, date="2026-08-01T10:00:00Z"):
         """A session opened with cwd = repos/folder_name — the transcript
@@ -2123,11 +2156,10 @@ class DriftTest(DbHelpers, unittest.TestCase):
 
     def run_pipeline(self, notify=False):
         base = Path(self.tmp.name)
-        with captured_earlier():
-            run_analysis(root=self.root, db_path=self.db, work_dir=self.work,
-                          model_runner=StubRunner([SKIP_MD] * 20),
-                          claude_dir=base / "claude", projects_dir=base / "repos",
-                          notify=notify)
+        run_analysis(root=self.root, db_path=self.db, work_dir=self.work,
+                      model_runner=StubRunner([SKIP_MD] * 20),
+                      claude_dir=base / "claude", projects_dir=base / "repos",
+                      notify=notify)
 
     def open_rows(self):
         return self.rows("SELECT * FROM breakage WHERE acknowledged_at IS NULL ORDER BY id")
@@ -2454,7 +2486,7 @@ class CompactionTest(DbHelpers, unittest.TestCase):
     def run_pipeline(self, days, runner):
         base = Path(self.tmp.name)
         with unittest.mock.patch.dict(os.environ, {"HINDSIGHT_RAW_DAYS": days}), \
-                captured_earlier(), contextlib.redirect_stderr(io.StringIO()), \
+                contextlib.redirect_stderr(io.StringIO()), \
                 contextlib.redirect_stdout(io.StringIO()):
             run_analysis(root=self.root, db_path=self.db, work_dir=self.work,
                          model_runner=runner, claude_dir=base / "claude",
@@ -2664,10 +2696,9 @@ class JobListTest(DbHelpers, unittest.TestCase):
                           [("user", "task a"), ("assistant", "done a")])
 
     def run_pipeline(self, model_runner):
-        with captured_earlier():
-            run_analysis(root=self.root, db_path=self.db, work_dir=self.work,
-                          model_runner=model_runner,
-                          claude_dir=self.claude, projects_dir=self.repos)
+        run_analysis(root=self.root, db_path=self.db, work_dir=self.work,
+                      model_runner=model_runner,
+                      claude_dir=self.claude, projects_dir=self.repos)
 
     def patch(self, name, fn):
         orig = getattr(analyze, name)

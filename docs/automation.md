@@ -31,7 +31,7 @@ A context, size or nesting limit is an ordinary failed session. Any other non-ze
 
 | | |
 | --- | --- |
-| Trigger | Every `pending`/`partial` session on each run; automatic, no approval gate. A session whose newest raw record was captured inside `LIVE_WINDOW_S` (300 s), parent or subagent, is skipped until the next run (`held_live`) |
+| Trigger | Every `pending`/`partial` session on each run; automatic, no approval gate. A session with a transcript, parent or subagent, modified inside `LIVE_WINDOW_S` (300 s) is skipped until the next run (`held_live`) |
 | Owner | `classify_and_extract` (extracts every selectable session, or marks it `lost`, before any call) → `process_session` → `call_cached` → `default_model_runner`; loop in `what_pass` |
 | Inputs the model may read | The extract only (`cli/extract.py`, over the parent's raw records): user and assistant text, 1,500 chars per piece, 180 K chars per part, plus `[Edit\|Write\|MultiEdit\|NotebookEdit: <path>]` markers. Dropped: tool results, `isMeta` lines, slash-command and local-command messages, subagent transcripts (ADR-0019). **No redaction:** a secret a user pasted or an assistant echoed goes to the model verbatim, with absolute file paths |
 | Steering (prompt) | `cli/prompts/what-v3.txt` — the extract fills its `{{EXTRACT}}` slot inside a `BEGIN/END TRANSCRIPT EXTRACT` block, named as data, with the output contract restated *after* it (ADR-0016). Multi-part sessions: `merge-v1.txt` over the part outputs only. Trivial-session `SKIP` is a prompt instruction, not code |

@@ -25,7 +25,7 @@ A second run over unchanged input makes no model calls and no duplicate writes:
 | `sessions.status` + `SELECTABLE` (`pending`, `partial`) | `what_pass` | `done`, `empty`, `lost` sessions never re-enter the model loop |
 | `deriver_state` keyed `name@version`, newest raw rowid per session | `derive` (ADR-0031 §6) | A session is re-derived only when it has new raw records or the deriver's version bumped; a failure rolls back that session alone and leaves it due |
 | `audited_size` watermark + `REAUDIT_SHARE = 0.25` | `invalidate_grown` | The audit is re-called only when ≥ 25 % of the parent transcript is unseen since the last audit; imported and compacted sessions are never re-audited on size |
-| What-pass live guard: newest raw record captured < 300 s ago (`LIVE_WINDOW_S`), parent or subagent | `held_live` | Skipped by the model loop; stays pending. Derivation has no guard |
+| What-pass live guard: transcript modified < 300 s ago (`LIVE_WINDOW_S`), parent or any subagent; a transcript gone from disk is not live | `held_live` | Skipped by the model loop; stays pending. Derivation has no guard |
 | On-disk cache gated by `valid_entry` | `call_cached` | Valid cached output reused, not re-called; a rejected output is logged and left uncached — **paid again every night** while it keeps failing; a poisoned cache file is overwritten on the retry |
 | `status_narrative` keyed on `(ledger_hash, prompt_version, model)` | `refresh_narratives` | Narrative re-called only when the ledger, ADR headers or prompt change |
 | `blobs` content-addressed, `INSERT OR IGNORE`; `backstop_state` last-seen hash/sha | `store_blob`, `capture_backstop` | Unchanged config and repos produce no rows; git capture is incremental |

@@ -12,6 +12,9 @@ from pathlib import Path
 
 INGEST, NIGHTLY = "com.hindsight.ingest", "com.hindsight.nightly"  # launchd labels
 TOKEN_VAR = "CLAUDE_CODE_OAUTH_TOKEN"  # the name the claude CLI reads
+# The analysis health row's text for a pause only the operator can end (#187):
+# analyze writes it last in the row, health shows the operator from here on.
+PAUSED = "model calls paused: "
 
 
 def loopback_host(host):

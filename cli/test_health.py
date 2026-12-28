@@ -13,7 +13,8 @@ from pathlib import Path
 
 import health
 import listener
-from analyze import init_db
+from analyze import LOGIN_FIX, init_db
+from home import PAUSED
 from test_helpers import run_hook
 
 STUB = '#!/bin/sh\necho "$*" >> "$STUB_LOG"\nexit "${STUB_RC:-0}"\n'
@@ -169,6 +170,17 @@ class HealthCheckTest(unittest.TestCase):
         msg = self.message(self.check())
         self.assertIn("analysis", msg)
         self.assertIn("3 days", msg)
+
+    def test_a_pause_only_the_operator_can_end_shows_its_fix(self):
+        """#187: the fix is shown, any other job's error text is not."""
+        self.install()
+        self.health_row("analysis", failing_since=NOW - timedelta(days=2, hours=1))
+        self.assertNotIn("boom", self.message(self.check()))
+        self.sql("UPDATE health SET error_text=? WHERE source='analysis'",
+                 (f"backstop: secret detail; {PAUSED}{LOGIN_FIX}",))
+        msg = self.message(self.check())
+        self.assertIn(f"analysis failing for 2 days ({PAUSED}{LOGIN_FIX}", msg)
+        self.assertNotIn("secret detail", msg)
 
     def test_no_database_is_not_installed_without_raising(self):
         msg = self.message(self.check())

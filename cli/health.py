@@ -6,7 +6,8 @@ collection is healthy: plain stdout would land in the model's context.
 Otherwise one JSON `systemMessage` line, shown to the operator only:
 
 - not installed (no database, or either launchd job not loaded);
-- a source failing, for how long since the first error of the unbroken run;
+- a source failing, for how long since the first error of the unbroken run,
+  with the fix when model calls are paused until the operator acts (#187);
 - capture behind OTel: OTel saw a `Stop` for a session (not the one now
   starting) more recently than capture captured anything for it.
 
@@ -26,7 +27,7 @@ from pathlib import Path
 from urllib.parse import quote  # not Path.as_uri: it imports urllib.request, ~60 ms
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from home import INGEST, NIGHTLY, domain, home  # noqa: E402
+from home import INGEST, NIGHTLY, PAUSED, domain, home  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent.parent  # the plugin root, if the env has none
 TIMEOUT = 0.05  # stdin: the payload is already written when the hook starts
@@ -70,9 +71,13 @@ def repoint(root):
 
 
 def problems(conn, session, now):
-    out = [f"{source} failing for {ago(since, now)}" for source, since in conn.execute(
-        "SELECT source, failing_since FROM health"
-        " WHERE failing_since IS NOT NULL ORDER BY source")]
+    out = []
+    for source, since, text in conn.execute(
+            "SELECT source, failing_since, error_text FROM health"
+            " WHERE failing_since IS NOT NULL ORDER BY source"):
+        _, paused, fix = (text or "").partition(PAUSED)  # no other error text is shown
+        out.append(f"{source} failing for {ago(since, now)}"
+                   + (f" ({paused}{fix}; clears at the next run)" if paused else ""))
     try:
         return out + capture_behind(conn, session, now)
     except sqlite3.OperationalError:

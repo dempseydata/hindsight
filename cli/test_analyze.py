@@ -703,8 +703,11 @@ class AnalyzeTest(DbHelpers, unittest.TestCase):
             err = io.StringIO()
             with unittest.mock.patch.object(analyze.subprocess, "run", return_value=fake), \
                     contextlib.redirect_stderr(err):
-                with self.assertRaises(analyze.LimitExhausted, msg=stdout or stderr):
+                with self.assertRaises(analyze.LimitExhausted, msg=stdout or stderr) as cm:
                     analyze.default_model_runner("prompt")
+            # #187: only a refused login needs the operator; a usage limit resets
+            self.assertEqual(isinstance(cm.exception, analyze.OperatorNeeded),
+                             stdout.startswith("Failed to authenticate"), stdout or stderr)
             # the pause names its reason: it was silent before, so an expired
             # login left no trace in analyze.log
             self.assertIn("paused this run: " + (stderr or stdout)[:20], err.getvalue())
@@ -713,6 +716,16 @@ class AnalyzeTest(DbHelpers, unittest.TestCase):
             with unittest.mock.patch.object(analyze.subprocess, "run", return_value=fake), \
                     contextlib.redirect_stderr(io.StringIO()):
                 self.assertIsNone(analyze.default_model_runner("prompt"), stderr)
+
+    def test_default_model_runner_logs_the_line_that_paused_it(self):
+        fake = subprocess.CompletedProcess(
+            [], 1, stdout="Failed to authenticate: session expired",
+            stderr="Warning: this sign-in ends soon. " + "x" * 300)
+        err = io.StringIO()
+        with unittest.mock.patch.object(analyze.subprocess, "run", return_value=fake), \
+                contextlib.redirect_stderr(err), self.assertRaises(analyze.OperatorNeeded):
+            analyze.default_model_runner("prompt")
+        self.assertIn("paused this run: Failed to authenticate: session expired", err.getvalue())
 
     def test_default_model_runner_has_no_tools_and_no_repo_cwd(self):
         # Transcript text in the prompt must not be able to drive tools or
@@ -791,7 +804,7 @@ class AnalyzeTest(DbHelpers, unittest.TestCase):
 
         analyze.subprocess.run = fake_run
         try:
-            with self.assertRaises(analyze.LimitExhausted):
+            with self.assertRaises(analyze.OperatorNeeded):
                 analyze.default_model_runner("prompt")
         finally:
             analyze.subprocess.run = orig
@@ -2699,6 +2712,30 @@ class JobListTest(DbHelpers, unittest.TestCase):
         self.assertTrue(row["last_success"].endswith("Z"))
         self.assertIsNone(row["last_error"])
         self.assertIsNone(row["failing_since"])
+
+    def test_a_pause_only_the_operator_can_end_errors_the_row(self):
+        """#187: still a pause (nothing counted, later jobs run), but reported
+        until a run gets through."""
+        with contextlib.redirect_stderr(io.StringIO()):
+            self.run_pipeline(StubRunner([analyze.OperatorNeeded(analyze.LOGIN_FIX)]))
+        [row] = self.health()
+        self.assertEqual(row["error_text"], analyze.PAUSED + analyze.LOGIN_FIX)
+        self.assertIsNotNone(row["failing_since"])
+        self.assertEqual(self.rows("SELECT status, fails FROM sessions"),
+                         [{"status": "pending", "fails": 0}])
+        self.assertTrue(self.rows("SELECT * FROM sunk_cost"))
+        self.run_pipeline(StubRunner([ENTRY_A]))
+        self.assertIsNone(self.health()[0]["failing_since"])
+
+    def test_a_narrative_pause_errors_the_row_only_when_the_operator_is_needed(self):
+        def pausing(exc):
+            return lambda *a: (_ for _ in ()).throw(exc)
+        self.patch("refresh_narratives", pausing(analyze.OperatorNeeded(analyze.PATH_FIX)))
+        self.run_pipeline(StubRunner([ENTRY_A]))
+        self.assertEqual(self.health()[0]["error_text"], analyze.PAUSED + analyze.PATH_FIX)
+        analyze.refresh_narratives = pausing(LimitExhausted("usage limit reached"))
+        self.run_pipeline(StubRunner([]))
+        self.assertIsNone(self.health()[0]["failing_since"])
 
     def test_success_after_an_error_clears_failing_since(self):
         self.patch("scan_sunk_cost",

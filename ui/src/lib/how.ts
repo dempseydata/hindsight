@@ -14,7 +14,8 @@ export type HowData = {
   trail_sessions?: { day: string; events: number; title: string | null; names: string[]; hue: string }[]
   stages?: { name: string; hue: string; count: number; first: string | null; last: string | null
     markers: Record<string, string[]> }[]
-  off_script?: { kind: string; name: string; count: number }[]
+  off_script?: { kind: string; name: string; count: number
+    sessions: { id: string; day: string | null; title: string | null; steps: string[] }[] }[]
   boundaries?: Record<string, number>
   tally?: { sessions: number; trail: number; days: number; span: [string, string] | null }
 }

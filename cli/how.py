@@ -22,7 +22,9 @@ Output of how_data() (the greybox ticket consumes it directly):
                kind command|skill|write; stage None when unbucketed
   summary:     [{name, count, first_seen, last_seen}] per declared stage,
                in stated order; count 0 = "nothing observed"
-  off_script:  [{kind, name, count, first_seen, last_seen}] first-seen order
+  off_script:  [{kind, name, count, first_seen, last_seen, sessions}]
+               first-seen order; sessions = [{id, day, title, steps}] the item
+               appeared in, newest first (#194), steps = session_steps()
   boundaries:  {name: count}  unbucketed session boundaries set aside from
                off-script (ticket #70) — stated in the off-script total,
                never silently dropped
@@ -45,6 +47,7 @@ import json
 import re
 import sqlite3
 from collections import Counter
+from itertools import groupby
 from pathlib import Path
 
 from analyze import (DEFAULT_PROJECTS_DIR, _git, MODEL, SKILL, STATUS_VERSION,
@@ -334,6 +337,15 @@ def used_names(events):
     return list(dict.fromkeys(e["name"].lstrip("/") for e in events if e["kind"] != "write"))
 
 
+def session_steps(events):
+    """Command/skill names in trail order, slash stripped: back-to-back
+    repeats are one step, a later return is another (#194). Unclaimed session
+    boundaries are no step."""
+    names = [e["name"].lstrip("/") for e in events
+             if e["kind"] != "write" and (e["stage"] or not is_boundary(e))]
+    return [n for n, _ in groupby(names)]
+
+
 def run_ledger(trail, sessions, detail=False):
     """Phase runs over the bucketed trail (ticket #64, CONTEXT "Phase run"):
     consecutive same-stage events form a run — off-script events under
@@ -502,6 +514,15 @@ def how_data(conn, project, projects_dir=DEFAULT_PROJECTS_DIR, claude_md=None):
             " LEFT JOIN audit a ON a.session_id = s.id AND a.skip = 0"
             f" WHERE {IN_PROJECT}", project_args(project)):
         sessions[sid] = {"date": date, "title": audit_title(md)}
+    per = {}  # session -> its events, in trail order
+    for e in trail:
+        per.setdefault(e["session_id"], []).append(e)
+    # newest first: by day, then by the session's first trail event
+    drill = [({(e["kind"], e["name"]) for e in es},
+              {"id": sid, "day": sessions[sid]["date"], "title": sessions[sid]["title"],
+               "steps": session_steps(es)})
+             for sid, es in sorted(per.items(), reverse=True, key=lambda kv: (
+                 sessions[kv[0]]["date"] or "", kv[1][0]["at"] or ""))]
     runs, detail = (run_ledger(trail, sessions, detail=True)
                     if state == "valid" else ([], []))
     return {
@@ -513,7 +534,9 @@ def how_data(conn, project, projects_dir=DEFAULT_PROJECTS_DIR, claude_md=None):
         "summary": [{"name": s["name"], **by_stage.get(
             s["name"], {"count": 0, "first_seen": None, "last_seen": None})}
             for s in stages],
-        "off_script": [{"kind": k, "name": n, **a} for (k, n), a in off.items()]
+        "off_script": [{"kind": k, "name": n, **a,
+                        "sessions": [s for items, s in drill if (k, n) in items]}
+                       for (k, n), a in off.items()]
                       if stages else [],
         "boundaries": dict(bounds) if stages else {},
         "sessions": sessions,

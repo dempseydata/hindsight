@@ -7,8 +7,8 @@ import { cn } from "@/lib/utils"
 // How (ticket #65, restyled in #172; ADR-0029 §3 stands): the selector is a
 // page-body chip row whose choice switches the project, never filters; Status
 // and the stated-process aside are stage panels, runs are headerless cards,
-// off-script is a card with its list collapsed, the invalid-declaration
-// warning a dashed box. Stage hues are marks only, the left rule of a panel
+// off-script is a card with its list collapsed, each item opening to its
+// sessions (#194), the invalid-declaration warning a dashed box. Stage hues are marks only, the left rule of a panel
 // or card, never text, chart data or a status (ADR-0046 §9d); hatching marks
 // a stage with nothing observed and a superseded item (§3).
 const RULE: Record<string, string> = {
@@ -184,8 +184,20 @@ function Aside() {
         {`${bounds.reduce((a, [, c]) => a + c, 0)} session-boundary events excluded: ${bounds.map(([n, c]) => `${n} ×${c}`).join(", ")}`}</p>}
       <details className="mt-1">
         <summary className="cursor-pointer text-xs text-ink2">show list</summary>
-        <ul className={cn("mt-1 list-disc break-words pl-4", mono)}>
-          {off.map((o, i) => <li key={i}>{`${o.kind} ${o.name} ×${o.count}`}</li>)}
+        {/* each item opens to its sessions, newest first, unjudged (#194, ADR-0010) */}
+        <ul className={cn("mt-1 wrap-anywhere", mono)}>
+          {off.map((o, i) => (
+            <li key={i}>
+              <details>
+                <summary className="cursor-pointer">{`${o.kind} ${o.name} ×${o.count}`}</summary>
+                {o.sessions.map(s => (
+                  <div key={s.id} data-session className="my-1 ml-4">
+                    <div>{s.day ?? "undated"}</div>
+                    <a href={`/what#${encodeURIComponent(s.id)}`} className="text-accent hover:underline">{s.title ?? "untitled"}</a>
+                    <div>{s.steps.join(" → ") || "no skills or commands"}</div>
+                  </div>))}
+              </details>
+            </li>))}
         </ul>
       </details>
     </section>

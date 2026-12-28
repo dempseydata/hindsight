@@ -69,7 +69,7 @@ test("H1, ADR-0047 §6: How in the bundle under the How shell: brand, tabs and t
     assert.equal(await page.locator("[data-stage]").count(), 7);
     const off = page.getByRole("region", { name: "Off-script" });
     await off.getByText(/session-boundary events excluded: \/clear ×\d+/).waitFor();
-    assert.equal(await off.locator("details").getAttribute("open"), null);
+    assert.equal(await off.locator("details[open]").count(), 0);   // the list and every row (#194)
     await page.getByText(`${atlas.tally.sessions} sessions · ${atlas.tally.trail} trail events · ${atlas.tally.days} active days`).first().waitFor();
     assert.deepEqual(errors, []);
     assert.deepEqual(requests.filter(u => !LOOPBACK.has(new URL(u).hostname)), []);
@@ -185,6 +185,77 @@ test("H7: the How link is relative and carries the chip; ?p= writes the active c
   await page.goto(`${full.url}/what`);
   const chip = page.getByRole("group", { name: "projects" }).getByRole("button", { name: "delta", exact: true });
   assert.equal(await chip.getAttribute("aria-pressed"), "true");
+  await ctx.close();
+});
+
+// #194: each off-script row opens to the sessions the item appeared in
+const offRow = (page, text) => page.getByRole("region", { name: "Off-script" })
+  .locator("li > details").filter({ has: page.locator("summary", { hasText: text }) });
+const showList = page => page.getByRole("region", { name: "Off-script" }).getByText("show list", { exact: true }).click();
+const sessionsOf = row => row.locator("[data-session]").evaluateAll(els => els.map(e => [...e.children].map(c => c.textContent)));
+
+test("#194: an off-script row opens by mouse and keyboard to its sessions, newest first, with no request", async () => {
+  for (const theme of ["light", "dark"]) {
+    const { ctx, page, errors, requests } = await open(`${full.url}/how?p=atlas`, { theme });
+    await showList(page);
+    const rows = page.getByRole("region", { name: "Off-script" }).locator("li > details");
+    assert.deepEqual(await rows.locator("summary").allTextContents(),   // a closed row reads as before
+      atlas.off_script.map(o => `${o.kind} ${o.name} ×${o.count}`));
+    assert.equal(await rows.locator("[data-session]:visible").count(), 0);
+    const before = requests.length;
+    const tidy = offRow(page, "/tidy"), notes = offRow(page, "notes/scratch.md");
+    await tidy.locator("summary").click();
+    await notes.locator("summary").focus();
+    await page.keyboard.press("Enter");
+    assert.equal(await rows.locator("[data-session]:visible").count(), 10);   // both stay open: 9 and 1
+    assert.deepEqual((await sessionsOf(tidy)).slice(0, 3), [
+      ["2026-06-30", "Fixture work item 243 on atlas", "tidy"],
+      ["2026-06-19", "untitled", "tidy → tdd"],
+      ["2026-06-19", "Fixture work item 222 on atlas", "tidy → grilling"]]);
+    assert.equal(await tidy.getByRole("link", { name: "untitled" }).getAttribute("href"), "/what#fx0221");
+    assert.deepEqual(await sessionsOf(notes),
+      [["2026-08-19", "Fixture work item 341 on atlas", "no skills or commands"]]);
+    await page.keyboard.press("Enter");
+    assert.equal(await notes.getAttribute("open"), null);
+    await tidy.locator("summary").click();
+    assert.equal(await tidy.getAttribute("open"), null);
+    assert.equal(requests.length, before);
+    assert.deepEqual(errors, []);
+    await ctx.close();
+  }
+});
+
+test("#194: a session's title opens its What entry and leaves the filter alone", async () => {
+  const { ctx, page } = await open(`${full.url}/how?p=atlas`);
+  const filter = await stored(page);
+  await showList(page);
+  const row = offRow(page, "notes/scratch.md");
+  await row.locator("summary").click();
+  await row.getByRole("link", { name: "Fixture work item 341 on atlas" }).click();
+  await page.waitForURL(/\/what#fx0341$/);
+  await page.locator('#ledger details[data-id="fx0341"][open]').first().waitFor();
+  assert.deepEqual(await stored(page), filter);
+  await ctx.close();
+});
+
+test("#194: markup in a title is text, and long steps wrap without a sideways scroll", async () => {
+  const { ctx, page } = await open(`${full.url}/how?p=atlas`, { route: p => p.route("**/api/how?*", async r => {
+    const j = await (await r.fetch()).json();
+    const s = j.off_script.find(o => o.name === "/tidy").sessions[0];
+    s.title = "<img src=x onerror=alert(1)> & <b>bold</b>";
+    s.steps = Array.from({ length: 46 }, (_, i) => `some-plugin:quite-a-long-skill-name-${i}`).concat("x".repeat(200));
+    await r.fulfill({ json: j });
+  }) });
+  for (const width of [1440, 375]) {
+    await page.setViewportSize({ width, height: 900 });
+    if (width === 1440) { await showList(page); await offRow(page, "/tidy").locator("summary").click(); }
+    const row = offRow(page, "/tidy");
+    await row.getByRole("link", { name: "<img src=x onerror=alert(1)> & <b>bold</b>", exact: true }).waitFor();
+    assert.equal(await row.locator("img, b").count(), 0);
+    const sess = row.locator("[data-session]").first();
+    assert.ok(await sess.evaluate(el => el.scrollWidth <= el.clientWidth), `the steps overflow at ${width}`);
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `the page scrolls sideways at ${width}`);
+  }
   await ctx.close();
 });
 

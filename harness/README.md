@@ -36,7 +36,7 @@ Node's own test runner (`node --test`), so no test framework is added. `filter.t
 
 `where.test.mjs` drives the restyled Where at `/where` (ticket #171) on the `full` and `empty` stores: R2–R9, the header chart's day selection, hide cache reads, and the assertions the old Where's HTML tests made. R8 compares its deltas with the same baseline. Its bottleneck-flag tests (B12–B23) also serve the `flags` store.
 
-`how.test.mjs` drives the restyled How at `/how` (ticket #172) on the `full` and `empty` stores: H1, H2, H5–H7, the shell's How mode (ADR-0047 §6) and the finder's `?p=`, carrying the assertions the old How's HTML tests made.
+`how.test.mjs` drives the restyled How at `/how` (ticket #172) on the `full` and `empty` stores: H1, H2, H5–H7, the shell's How mode (ADR-0047 §6), the finder's `?p=` and the off-script drill (#194), carrying the assertions the old How's HTML tests made.
 
 ## Baselines
 

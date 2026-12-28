@@ -626,7 +626,8 @@ class ServerTest(unittest.TestCase):
         self.assertEqual([(s["name"], s["hue"], s["count"]) for s in j["stages"]],
                          [("Ideate", "stage-1", 3), ("Build", "stage-2", 4)])
         self.assertNotIn("off-script", [s["name"] for s in j["stages"]])   # never a stated stage
-        self.assertIn({"kind": "write", "name": ".claude/skills/x/SKILL.md", "count": 1}, j["off_script"])
+        self.assertIn(("write", ".claude/skills/x/SKILL.md", 1),
+                      [(o["kind"], o["name"], o["count"]) for o in j["off_script"]])
 
     def test_how_json_off_script_and_boundaries(self):
         """#55, #70: off-script's events and distinct names, the session
@@ -643,7 +644,8 @@ class ServerTest(unittest.TestCase):
         body = self.get("/api/how?p=big")[1]
         self.assertEqual(json.loads(body)["former"], ["old-big"])
         self.assertEqual(body.count("old-big"), 1)
-        self.assertIn({"kind": "write", "name": "notes.md", "count": 1}, json.loads(body)["off_script"])
+        self.assertIn(("write", "notes.md", 1),
+                      [(o["kind"], o["name"], o["count"]) for o in json.loads(body)["off_script"]])
         self.assertEqual(self.how("small")["former"], [])
         for view in ("what", "where", "how", "api/what", "api/where", "api/shell"):
             _, body = self.get(f"/{view}")

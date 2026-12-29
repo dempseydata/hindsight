@@ -2418,7 +2418,8 @@ class CrossCheckTest(DbHelpers, unittest.TestCase):
         self.otel("2026-08-01", 50)
         for source in ("prompt_suggestion", "generate_session_title", "web_search_tool",
                        "web_fetch_apply", "away_summary", "agent_summary",
-                       "side_question", "app_side_question"):
+                       "side_question", "app_side_question", "auto_mode",
+                       "agent_classifier", "compact", "hook_prompt"):
             self.otel("2026-08-01", 5, per=1000, query_source=source)
         self.run_pipeline()
         self.assertEqual(self.cross_rows(), [])
